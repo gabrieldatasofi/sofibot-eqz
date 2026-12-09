@@ -359,26 +359,22 @@ def connect_page(request: Request):
             "Tu usuario no tiene ningún conector disponible: pide a un administrador de Sofibot el rol de autor de informes "
             "(Sofibot.Autor) o de consultas (Sofibot.Consultas)."))
         return ui.page(request, "Conectar tu IA", body, active="conectar")
-    ais = "".join(f'<article class="card"><h3>{escape(name)}</h3><p>{escape(text)}</p>'
-                  f'<div class="actions"><a class="button" href="{escape(link)}" target="_blank" rel="noopener">'
-                  f'Cómo instalarlo</a></div></article>' for name, link, text in AIS)
     local = who is not None and who.via == "local"
+    direct = direct_available(who)
     if local:
-        automatic = f"""<h2>2 · Conectar con tu token personal</h2>
-<p>Has entrado con una cuenta local de Sofibot, sin Microsoft: los conectores se identifican con un <b>token personal</b>
-en lugar de iniciar sesión con Microsoft. Genera uno y copia la configuración que se muestra.</p>
+        installed = f"""<p>Has entrado con una cuenta local de Sofibot, sin Microsoft: el conector se identifica con un
+<b>token personal</b>. Genera uno y copia la configuración que se muestra.</p>
 <form method="post" action="/conectar/token"><input type="hidden" name="csrf" value="{escape(csrf_token(request))}">
 <button class="primary">Generar token personal</button></form>
 <p class="meta">El token dura {identity.token_days()} días y da a tu IA tus mismos permisos: guárdalo como una contraseña.
 Sofibot no lo guarda y no puede volver a mostrarlo. Al cambiar la contraseña de la cuenta, todos sus tokens dejan de valer.</p>"""
     elif exe:
-        automatic = """<h2>2 · Conectar automáticamente</h2>
-<div class="actions"><a class="button primary" href="/descargas/sofibot-conectar.zip">Descargar el conector de Sofibot</a></div>
-<ol><li>Abre el fichero descargado (<code>sofibot-conectar.zip</code>) y pulsa <b>Extraer todo</b>.</li>
+        installed = """<ol><li><a class="button primary" href="/descargas/sofibot-conectar.zip">Descargar el conector de Sofibot</a></li>
+<li>Abre el fichero descargado (<code>sofibot-conectar.zip</code>) y pulsa <b>Extraer todo</b>.</li>
 <li>En la carpeta extraída, haz <b>doble clic en <code>sofibot-mcp.exe</code></b>. Si Windows avisa de que el programa
 no es conocido: <em>Más información → Ejecutar de todas formas</em>.</li>
 <li>Lee lo que va a hacer y pulsa <b>Enter</b>. Se abrirá el navegador para iniciar sesión con tu cuenta de Microsoft.</li>
-<li>Cuando diga <b>Listo</b>, cierra y vuelve a abrir Claude o Codex.</li></ol>
+<li>Cuando diga <b>Listo</b>, cierra y vuelve a abrir tu IA.</li></ol>
 <details><summary>Qué hace exactamente el conector</summary>
 <ul><li>Se copia a <code>%LOCALAPPDATA%\\Sofibot\\sofibot-mcp.exe</code>. No necesita permisos de administrador ni instala nada más.</li>
 <li>Te pide iniciar sesión con Microsoft y pregunta a Sofibot qué puedes usar con tus roles.</li>
@@ -392,8 +388,8 @@ contraseña. Tu sesión de Microsoft queda en <code>%USERPROFILE%\\.sofibot\\</c
 <li>Antes de cambiar nada te muestra la lista; con <b>D</b> ves el texto exacto que añade, y con <b>C</b> cancelas.</li>
 <li>Si instalas otra IA más adelante, vuelve a abrir <code>%LOCALAPPDATA%\\Sofibot\\sofibot-mcp.exe</code>.</li></ul></details>"""
     else:
-        automatic = """<h2>2 · Conectar</h2><p class="meta">Esta instalación todavía no incluye el conector automático
-(<code>sofibot-mcp.exe</code>): usa la configuración manual de abajo, con Python 3.12.</p>"""
+        installed = """<p class="meta">Esta instalación todavía no incluye el conector automático (<code>sofibot-mcp.exe</code>):
+usa la configuración manual del final de la página, con Python 3.12.</p>"""
 
     def manual(name, mode, role, available, url=None):
         if not available or (who is not None and role not in who.roles):
@@ -415,15 +411,42 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
     blocks = (manual("sofibot-informes", "informes", ROLE_AUTHOR, settings["informes"])
               + manual("sofibot-consultas", "consultas", ROLE_QUERY, settings["consultas"],
                        os.environ.get("SOFIBOT_QUERY_PUBLIC_URL", "").strip().rstrip("/") or None))
+    queries = settings["consultas"] and (who is None or ROLE_QUERY in who.roles)
+    if direct:
+        how = {"Claude Code": "En la terminal o en VS Code. Se conecta directamente a Sofibot: no se instala nada.",
+               "Codex": "El asistente de OpenAI. Se conecta directamente a Sofibot: no se instala nada.",
+               "Claude Desktop": "La aplicación de escritorio de Claude. Por ahora, con el conector de Sofibot "
+                                 "instalado en tu equipo."}
+        anchors = {"Claude Code": "claude-code", "Codex": "codex", "Claude Desktop": "claude-desktop"}
+        cards = "".join(
+            f'<article class="card"><h3>{escape(name)}</h3><p>{escape(how[name])}</p><div class="actions">'
+            f'<a class="button primary" href="#{anchors[name]}">Ver los pasos</a>'
+            f'<a class="button" href="{escape(link)}" target="_blank" rel="noopener">Instalarla</a></div></article>'
+            for name, link, _ in AIS)
+        both = ("<b>Directa</b> (Claude Code y Codex): tu IA se conecta a la dirección de Sofibot y tú pulsas "
+                "<b>Autorizar</b>. <b>Con el conector instalado en tu equipo</b> (Claude Desktop"
+                + (", y para consultar datos desde cualquier IA" if queries else "") + "): un pequeño programa de "
+                "Sofibot en tu PC. Las dos funcionan a la vez y con tus mismos permisos; usa la que corresponda a tu IA. "
+                "Más adelante, Claude Desktop también se conectará directamente.")
+        steps = direct_section(request, who) + f"""<h2 id="claude-desktop">Claude Desktop{
+            " (y consultar datos)" if queries else ""}: conector instalado en tu equipo</h2>{installed}"""
+        intro = f"""<h2>¿Qué IA usas?</h2><div class="cards">{cards}</div>
+<div class="notice"><p><b>Hay dos formas de conectar, por ahora.</b></p><p>{both}</p></div>"""
+    else:
+        cards = "".join(f'<article class="card"><h3>{escape(name)}</h3><p>{escape(text)}</p>'
+                        f'<div class="actions"><a class="button" href="{escape(link)}" target="_blank" rel="noopener">'
+                        f'Instalarla</a></div></article>' for name, link, text in AIS)
+        intro = f"""<h2>1 · Ten instalada tu IA</h2><p class="meta">Si ya tienes una, pasa al paso 2.</p>
+<div class="cards">{cards}</div>"""
+        steps = f"<h2>2 · Conectar</h2>{installed}"
     body = f"""<h1>Conectar tu IA</h1>
 <p>Usa Sofibot desde la IA con la que ya trabajas. Con tus permisos podrás: {"; ".join(escape(m) for m in mine)}.</p>
-<h2>1 · Ten instalada tu IA</h2><p class="meta">Si ya tienes una, pasa al paso 2.</p><div class="cards">{ais}</div>
-{direct_section(request, who)}
-{f'<details><summary><b>Para Claude Desktop: el conector instalado en tu equipo</b></summary>{automatic}</details>'
- if direct_available(who) else automatic}
-<h2>3 · Probarlo</h2><p>En Claude o Codex, pregunta: <em>«¿Qué puedo consultar en Sofibot?»</em> o
-<em>«Crea en Sofibot un informe de ventas por mes con Excel»</em>. La primera vez puede pedirte iniciar sesión.</p>
-{"" if local else f'<details{" open" if not exe else ""}><summary><b>Configuración manual (avanzado)</b></summary>{where}{blocks}</details>'}
+{intro}
+{steps}
+<h2>Probarlo</h2><p>En tu IA, pide por ejemplo: <em>«Crea en Sofibot un informe de ventas por mes con Excel»</em>{
+    " o <em>«¿Qué puedo consultar en Sofibot?»</em>" if queries else ""}. Tu IA escribe un borrador; una persona con
+permiso de revisión lo previsualiza y lo publica en <b>Informes</b>.</p>
+{"" if local else f'<details{" open" if not exe and not direct else ""}><summary><b>Configuración manual (avanzado)</b></summary>{where}{blocks}</details>'}
 <p class="meta">Los datos que consulta tu IA llegan a su proveedor: úsala solo con la cuenta de IA que autorice la empresa.</p>"""
     return ui.page(request, "Conectar tu IA", body, active="conectar")
 
@@ -435,24 +458,26 @@ def direct_available(who) -> bool:
 
 
 def direct_section(request: Request, who) -> str:
-    """The portal is the MCP server of report writing: its address and the one command per AI."""
+    """The portal is the MCP server of report writing: the steps for each AI that connects to it directly."""
     from . import mcp_informes
 
     if not direct_available(who):
         return ""
     url = escape(mcp_informes.base_url(request) + mcp_informes.PATH)
-    return f"""<h2>2 · Conectar directamente (recomendado)</h2>
-<p>Sofibot es un servidor MCP. Tu IA se conecta a esta dirección y, la primera vez, abre el navegador para que entres
-en Sofibot y pulses <b>Autorizar</b>. No hay nada que instalar ni tokens que copiar.</p>
-<p><code class="once">{url}</code></p>
-<h4>Claude Code</h4><pre><code>claude mcp add --transport http sofibot-informes {url}</code></pre>
-<p class="meta">En la carpeta del repositorio de Sofibot ya viene configurado (fichero <code>.mcp.json</code>): al abrir
-Claude Code allí, aprueba «sofibot-informes» y escribe <code>/mcp</code> para iniciar sesión.</p>
-<h4>Codex</h4><pre><code>codex mcp add sofibot-informes --url {url}
-codex mcp login sofibot-informes</code></pre>
-<p class="meta">Solo para crear informes: tu IA ve la estructura de tus tablas, nunca datos. Claude Desktop y claude.ai
-se conectan desde los servidores de Anthropic y solo llegan a Sofibot si tiene una dirección HTTPS pública; para
-ellos, usa el conector instalado en tu equipo (abajo).</p>"""
+    return f"""<h2 id="claude-code">Claude Code</h2>
+<ol><li><b>Añade Sofibot a Claude Code</b>, una sola vez: copia esto en PowerShell y pulsa Enter.
+<pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre>
+<p class="meta">¿Trabajas en la carpeta del repositorio de Sofibot? Sáltate este paso: ya viene configurado. Al abrir
+Claude Code allí la primera vez, pulsa <b>Trust workspace</b>.</p></li>
+<li>En Claude Code, escribe <code>/mcp</code>, elige <b>sofibot-informes</b> y pulsa <b>Authenticate</b>.</li>
+<li>Se abre el navegador en Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>. Ya está: no tendrás que repetirlo.</li></ol>
+<h2 id="codex">Codex</h2>
+<ol><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
+<pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>
+<li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre>
+Se abre el navegador en Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
+<p class="meta">La conexión directa es para crear informes: tu IA ve la estructura de tus tablas, nunca datos.
+Dirección de Sofibot para tu IA: <code>{url}</code></p>"""
 
 
 def csrf_token(request: Request) -> str:

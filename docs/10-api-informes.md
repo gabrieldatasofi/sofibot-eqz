@@ -117,7 +117,8 @@ El portal sirve las herramientas MCP en **`<dirección del portal>/mcp`** (por e
 que copiar:
 
 1. Se añade la dirección a la IA:
-   - **Claude Code**: `claude mcp add --transport http sofibot-informes http://localhost:8080/mcp`.
+   - **Claude Code**: `claude mcp add --transport http --scope user sofibot-informes http://localhost:8080/mcp`
+     (con `--scope user` vale en cualquier carpeta).
      En la carpeta del repositorio de Sofibot ya viene en `.mcp.json` y aprobado en
      `.claude/settings.json`: al abrir Claude Code allí por primera vez basta con confiar en la
      carpeta (Claude Code no acepta la aprobación de un repositorio en el que aún no se confía);

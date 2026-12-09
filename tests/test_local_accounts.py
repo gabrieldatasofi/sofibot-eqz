@@ -373,6 +373,10 @@ def test_connect_page_gives_a_local_account_its_token(local_portal, monkeypatch)
     local_sign_in(local_portal)
     page = local_portal.get("/conectar").text
     assert "Generar token personal" in page and "Descargar el conector" not in page
+    # One section per AI with numbered steps; the direct connection and the installed connector coexist.
+    assert 'href="#claude-code"' in page and 'id="codex"' in page and 'id="claude-desktop"' in page
+    assert "Hay dos formas de conectar" in page and "Trust workspace" in page
+    assert "claude mcp add --transport http --scope user sofibot-informes http" in page and "/mcp</code>" in page
     assert local_portal.post("/conectar/token", data={"csrf": "otro"}).status_code == 303
     response = local_portal.post("/conectar/token", data={"csrf": csrf(page)})
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
