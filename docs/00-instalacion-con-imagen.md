@@ -216,6 +216,13 @@ que sus conectores de Claude o Codex y la página Consultas funcionen, rellenad 
 `SOFIBOT_LOCAL_SECRET` (en `.env` y `.env.consultas`, el mismo valor). Detalle:
 [09 · Cuentas locales](09-inicio-sesion-entra.md#cuentas-locales-sin-entra-id).
 
+No hace falta tener todo `.env` relleno para entrar: con `SOFIBOT_AUTH=local` (o `entra`) y
+`supersofi`, el portal arranca aunque falten SQL Server o Entra ID, y **Administración →
+Pendiente de configurar** dice qué falta y cómo completarlo
+([Empezar con lo mínimo](09-inicio-sesion-entra.md#empezar-con-lo-mínimo-solo-una-cuenta-local)).
+Desde otro equipo, abridlo por HTTPS o con un túnel SSH a `localhost`: por `http://dirección` el
+navegador no guarda la sesión.
+
 Para que lo use vuestra gente queda configurar, en
 este orden, lo que explica con detalle [00 · Sofibot completo paso a paso](00-sofibot-completo-paso-a-paso.md)
 (en la carpeta `docs/` del paquete):

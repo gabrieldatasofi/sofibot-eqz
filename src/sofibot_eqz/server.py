@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, access, admin, auth, config, drafts, identity, pages, projects, review
+from . import __version__, access, admin, auth, config, drafts, identity, pages, projects, review, settings_check
 from .db import Gold
 from .identity import ROLE_AUTHOR, Identity
 
@@ -70,6 +70,9 @@ def scheduler(times: list[tuple[int, int]]) -> None:
         upcoming = [now.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in times]
         upcoming = [moment if moment > now else moment + timedelta(days=1) for moment in upcoming]
         time.sleep((min(upcoming) - now).total_seconds())
+        if missing := settings_check.sql_missing():
+            log.warning("Scheduled build skipped: SQL Server is not configured yet (%s)", ", ".join(missing))
+            continue
         build_reports(list(projects.projects()), "schedule")
 
 
@@ -77,6 +80,9 @@ def scheduler(times: list[tuple[int, int]]) -> None:
 async def lifespan(_app):
     sign_in = auth.check_settings()
     log.info("Portal sign-in: %s", sign_in)
+    if missing := settings_check.sql_missing():
+        log.warning("SQL Server is not configured yet (%s): the portal works, reports cannot be built. "
+                    "An administrator sees what is missing in Administración.", ", ".join(missing))
     if sign_in in auth.PER_USER:
         try:
             access.read()

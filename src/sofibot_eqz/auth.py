@@ -134,13 +134,33 @@ def local_account(user: dict) -> dict | None:
     return account
 
 
+def entra_problem(env=os.environ) -> tuple[list[str], str] | None:
+    """(settings to fix, explanation) while Entra ID cannot sign anyone in; None when it can."""
+    names = ["ENTRA_TENANT_ID", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "SOFIBOT_PUBLIC_URL"]
+    missing = [name for name in names if not env.get(name, "").strip()]
+    if missing:
+        return missing, ""
+    if not env["SOFIBOT_PUBLIC_URL"].strip().startswith(("https://", "http://localhost")):
+        return ["SOFIBOT_PUBLIC_URL"], "SOFIBOT_PUBLIC_URL debe empezar por https:// (Entra ID exige HTTPS)."
+    return None
+
+
+def entra_ready(env=os.environ) -> bool:
+    """SOFIBOT_AUTH=entra with every Entra ID setting: the sign-in page offers Microsoft."""
+    return mode(env) == "entra" and entra_problem(env) is None
+
+
 def check_settings(env=os.environ) -> str:
-    """Fail at start-up, with the variable to fix, rather than on the first sign-in."""
+    """Fail at start-up, with the variable to fix, rather than on the first sign-in.
+
+    Incomplete Entra ID settings do not stop the portal: local accounts can still sign in, and an
+    administrator sees what is missing in Administración (settings_check.pending)."""
     current = mode(env)
     if current == "basic" and not env.get("SOFIBOT_VIEWER_PASSWORD"):
         raise RuntimeError("SOFIBOT_AUTH=basic needs SOFIBOT_VIEWER_PASSWORD")
-    if current == "entra":
-        EntraSettings.from_environment(env)
+    if current == "entra" and (problem := entra_problem(env)):
+        log.warning("SOFIBOT_AUTH=entra but Entra ID is not configured yet (%s): only local accounts can sign in "
+                    "(docs/09-inicio-sesion-entra.md)", ", ".join(problem[0]))
     try:
         access.enabled_kinds(env)
     except access.PermissionsError as exc:
@@ -219,10 +239,15 @@ def safe_next(value: str | None) -> str:
 def login(request: Request, next: str | None = None, error: str = ""):
     """With local accounts: a page with both ways in. With Entra ID alone: straight to Microsoft."""
     if not local_accounts_on():
-        return microsoft(request, next)
+        if entra_ready():
+            return microsoft(request, next)
+        return page("Inicio de sesión no disponible todavía",
+                    "Esta instalación aún no tiene Microsoft Entra ID configurado ni ninguna cuenta local. Para "
+                    "entrar ya, crea una cuenta local en el servidor (docs/09-inicio-sesion-entra.md).",
+                    status=503)
     token = request.session.get("login_csrf") or secrets.token_urlsafe(24)
     request.session["login_csrf"] = token
-    entra = mode() == "entra"
+    entra = entra_ready()
     message = {"1": "Usuario o contraseña incorrectos.",
                "2": "Demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo.",
                "3": "El formulario ha caducado: vuelve a intentarlo.",
@@ -232,6 +257,7 @@ def login(request: Request, next: str | None = None, error: str = ""):
         microsoft=(f'<a class="ms" href="/auth/microsoft?next={escape(quote(safe_next(next)))}">Iniciar sesión con Microsoft</a>'
                    '<p class="or">o con una cuenta local de Sofibot</p>') if entra else "",
         error=f'<p class="error" role="alert">{escape(message)}</p>' if message else "",
+        warning=PLAIN_HTTP if plain_http_from_network(request) else "",
         csrf=escape(token), next=escape(safe_next(next)))
     return HTMLResponse(PAGE.format(title="Iniciar sesión", message="", action=body).replace("<p></p>", ""),
                         401 if error == "1" else 429 if error == "2" else 200)
@@ -368,8 +394,8 @@ async def totp_check(request: Request):
 
 @router.get("/microsoft")
 def microsoft(request: Request, next: str | None = None):
-    if mode() != "entra":
-        return RedirectResponse("/auth/login", 302)
+    if not entra_ready():
+        return RedirectResponse("/auth/login", 302)  # local accounts, or the page that says what is missing
     settings = EntraSettings.from_environment()
     try:
         scope = api_scope()
@@ -386,6 +412,8 @@ def microsoft(request: Request, next: str | None = None):
 
 @router.get("/callback")
 def callback(request: Request):
+    if not entra_ready():
+        return RedirectResponse("/auth/login", 302)
     settings = EntraSettings.from_environment()
     flow = request.session.pop("flow", None)
     next_path = safe_next(request.session.pop("next", None))
@@ -425,7 +453,23 @@ def logout(request: Request):
     return page("Has cerrado la sesión", "Has salido del portal de informes.", ("/auth/login", "Volver a entrar"))
 
 
-LOGIN = """<form method="post" action="/auth/local" class="login">{microsoft}{error}
+# Browsers keep the session cookie (Secure) only over HTTPS, or on localhost: by http://address
+# from another computer the right password leads back to this page without a word. Say why.
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+PLAIN_HTTP = ('<p class="error" role="alert">Estás entrando por <b>http://</b> desde otro equipo. Sin HTTPS el '
+              'navegador no guarda la sesión: aunque el usuario y la contraseña sean correctos, volverás a esta '
+              'página. Abre el portal por <b>https://</b> (docs/08-acceso-https.md) o, para probar, con un túnel '
+              'SSH: <code>ssh -L 8080:localhost:8080 usuario@servidor</code> y luego http://localhost:8080.</p>')
+
+
+def plain_http_from_network(request: Request) -> bool:
+    """Opened by plain HTTP and not as localhost (the proxy says https in X-Forwarded-Proto)."""
+    scheme = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() or request.url.scheme
+    host = (request.url.hostname or "").strip("[]").lower()
+    return scheme != "https" and host not in LOCAL_HOSTS and not host.endswith(".localhost")
+
+
+LOGIN = """<form method="post" action="/auth/local" class="login">{warning}{microsoft}{error}
 <input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="next" value="{next}">
 <label>Usuario<input name="usuario" autocomplete="username" required autofocus></label>
 <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>

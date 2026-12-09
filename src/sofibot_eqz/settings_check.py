@@ -7,7 +7,7 @@ password, a token or a URL.
 """
 import os
 
-from . import auth, drafts, identity
+from . import auth, config, drafts, identity
 from .db import AUTH_MODES
 
 FILLED, MISSING, SHORT = "rellena", "FALTA", "DEMASIADO CORTA"
@@ -55,6 +55,66 @@ def _local_secret(env, lines: list, problems: list) -> bool:
     if not usable:
         problems.append("SOFIBOT_LOCAL_SECRET necesita 32 caracteres o más y ser distinta de los otros tokens")
     return usable
+
+
+def sql_missing(env=os.environ) -> list[str]:
+    """The SQL Server settings still empty (or SQLSERVER_AUTH if it is not valid)."""
+    sql_auth = env.get("SQLSERVER_AUTH", "").strip() or "sql"
+    if sql_auth not in AUTH_MODES:
+        return ["SQLSERVER_AUTH"]
+    names = ["SQLSERVER_HOST", "SQLSERVER_DATABASE"] + (["SQLSERVER_USER", "SQLSERVER_PASSWORD"] if sql_auth != "windows" else [])
+    return [name for name in names if not env.get(name, "").strip()]
+
+
+def pending(env=os.environ, schema_exists: bool | None = None) -> list[dict]:
+    """What is still to configure, for the administration page: each item says which settings are
+    missing, what does not work until then and how to fix it. Names only, never values.
+
+    The portal starts without them: a person signs in with a local account and sees this list."""
+    if schema_exists is None:
+        schema_exists = (config.REPORTS_DIR / config.SCHEMA_FILE.name).is_file()
+    items = []
+    missing = sql_missing(env)
+    if missing:
+        items.append({
+            "area": "Conexión con SQL Server", "settings": missing, "required": True,
+            "effect": "El portal, el inicio de sesión y la administración funcionan, pero no se pueden generar "
+                      "informes, comprobar la conexión ni crear el contrato de esquema.",
+            "how": "Rellénalas en .env (en producción Linux, la contraseña en /etc/sofibot/secretos.env) y "
+                   "reinicia con docker compose up -d. El login debe ser de solo lectura: sql/crear-login-lectura.sql."})
+    elif not schema_exists:
+        items.append({
+            "area": "Contrato de esquema", "settings": ["reports/gold_schema.json"], "required": True,
+            "effect": "Sin él no se pueden escribir informes ni dar permisos por tabla.",
+            "how": "Comprueba la conexión y pulsa «Actualizar el contrato de esquema» en la sección SQL Server."})
+    try:
+        sign_in = auth.mode(env)
+    except RuntimeError as exc:
+        sign_in = ""
+        items.append({"area": "Inicio de sesión", "settings": ["SOFIBOT_AUTH"], "required": True,
+                      "effect": str(exc), "how": "Corrígela en .env y reinicia."})
+    if sign_in == "entra":
+        problem = auth.entra_problem(env)
+        if problem:
+            items.append({
+                "area": "Inicio de sesión con Microsoft Entra ID", "settings": problem[0], "required": True,
+                "effect": "Solo pueden entrar las cuentas locales: el botón de Microsoft no aparece hasta "
+                          "completarlas." + (f" {problem[1]}" if problem[1] else ""),
+                "how": "Datos del registro de la aplicación en Entra ID, en .env (docs/09-inicio-sesion-entra.md). "
+                       "La dirección pública necesita HTTPS (docs/08-acceso-https.md)."})
+    if sign_in in auth.PER_USER and identity.local_secret(env) is None:
+        items.append({
+            "area": "Tokens de las cuentas locales", "settings": ["SOFIBOT_LOCAL_SECRET"], "required": False,
+            "effect": "Las cuentas locales entran en el portal, pero no pueden usar los conectores de Claude y "
+                      "Codex ni la página Consultas.",
+            "how": "32 caracteres o más, distinta de los otros tokens: "
+                   "python3 -c \"import secrets; print(secrets.token_urlsafe(48))\"."})
+    if _status(env, "SOFIBOT_ADMIN_TOKEN", 32) != FILLED:
+        items.append({
+            "area": "API de administración", "settings": ["SOFIBOT_ADMIN_TOKEN"], "required": False,
+            "effect": "La API /api/admin no responde. Esta página no la necesita.",
+            "how": "32 caracteres o más, generada como la anterior."})
+    return items
 
 
 def review(env=os.environ, service: str = "portal") -> tuple[list[str], list[str]]:

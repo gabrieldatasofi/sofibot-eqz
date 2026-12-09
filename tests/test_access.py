@@ -9,7 +9,7 @@ from sofibot_eqz import access, auth, cli
 
 TENANT, CLIENT = "tenant-id", "client-id"
 ENTRA = {"SOFIBOT_AUTH": "entra", "ENTRA_TENANT_ID": TENANT, "ENTRA_CLIENT_ID": CLIENT,
-         "ENTRA_CLIENT_SECRET": "secret", "SOFIBOT_PUBLIC_URL": "https://informes.test"}
+         "ENTRA_CLIENT_SECRET": "x9-clave-de-cliente", "SOFIBOT_PUBLIC_URL": "https://informes.test"}
 
 
 TABLES = {"ventas": ["gold.ventas"], "finanzas": ["gold.ventas", "gold.costes"]}
@@ -120,10 +120,12 @@ def test_sign_in_mode_defaults_and_validation():
         auth.mode({"SOFIBOT_AUTH": "ldap"})
     with pytest.raises(RuntimeError, match="SOFIBOT_VIEWER_PASSWORD"):
         auth.check_settings({"SOFIBOT_AUTH": "basic"})
-    with pytest.raises(RuntimeError, match="ENTRA_CLIENT_SECRET"):
-        auth.check_settings({**ENTRA, "ENTRA_CLIENT_SECRET": ""})
-    with pytest.raises(RuntimeError, match="https"):
-        auth.check_settings({**ENTRA, "SOFIBOT_PUBLIC_URL": "http://informes.test"})
+    # Incomplete Entra ID does not stop the portal: local accounts sign in, Administración says what is missing.
+    assert auth.check_settings({**ENTRA, "ENTRA_CLIENT_SECRET": ""}) == "entra"
+    assert auth.entra_problem({**ENTRA, "ENTRA_CLIENT_SECRET": ""}) == (["ENTRA_CLIENT_SECRET"], "")
+    assert auth.entra_problem({**ENTRA, "SOFIBOT_PUBLIC_URL": "http://informes.test"})[0] == ["SOFIBOT_PUBLIC_URL"]
+    assert auth.entra_problem(ENTRA) is None and auth.entra_ready(ENTRA)
+    assert not auth.entra_ready({**ENTRA, "ENTRA_TENANT_ID": ""})
 
 
 @pytest.mark.parametrize("value, expected", [

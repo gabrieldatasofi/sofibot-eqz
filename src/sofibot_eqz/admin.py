@@ -30,7 +30,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, access, auth, config, drafts, identity, pages, projects, ui
+from . import __version__, access, auth, config, drafts, identity, pages, projects, settings_check, ui
 from .identity import ROLE_ADMIN, ROLE_AUTHOR, ROLE_QUERY, ROLE_REVIEWER
 
 log = logging.getLogger("sofibot")
@@ -111,6 +111,24 @@ def contract() -> dict | None:
 
 
 # --- Status -------------------------------------------------------------------------------
+
+def pending_section() -> str:
+    """What is still to configure, so an installation can start with a minimal .env and be completed
+    later. Setting names and their effect only, never values (settings_check.pending)."""
+    items = settings_check.pending(os.environ, schema_exists=contract() is not None)
+    if not items:
+        return f"""<h2 id="pendiente">Configuración</h2>
+<p>{state(True, "Completa")}: SQL Server, inicio de sesión y tokens configurados.</p>"""
+    rows = "".join(
+        f"<tr><td><b>{escape(i['area'])}</b><br>{state(False, 'Imprescindible') if i['required'] else state(None, 'Opcional')}</td>"
+        f"<td>{'<br>'.join(f'<code>{escape(n)}</code>' for n in i['settings'])}</td>"
+        f"<td>{escape(i['effect'])}</td><td>{escape(i['how'])}</td></tr>" for i in items)
+    return f"""<h2 id="pendiente">Pendiente de configurar</h2>
+<p>Sofibot funciona con lo que ya está configurado. Esto es lo que falta y lo que no funciona hasta entonces.
+Los valores van en <code>.env</code> del servidor (nunca se muestran aquí); después, <code>docker compose up -d</code>.
+En el servidor, <code>sofibot config</code> da la misma comprobación.</p>
+<div class="scroll"><table><tr><th>Qué</th><th>Falta</th><th>Hasta entonces</th><th>Cómo</th></tr>{rows}</table></div>"""
+
 
 def database_section(check: bool) -> str:
     from .db import Settings
@@ -294,7 +312,7 @@ async def status_page(request: Request, comprobar: str = "", mensaje: str = ""):
                      f"<td>{escape(d)}</td></tr>" for at, p, o, d in recent_admin_events())
     body = f"""<h1>Administración</h1>{ui.notice(mensaje) if mensaje else ""}
 <p class="meta">Sofibot {__version__} · Python {platform.python_version()} · inicio de sesión {auth.mode()}.
-<a href="#sql">SQL Server</a> · <a href="#entra">Entra ID</a> · <a href="#informes">Informes</a> ·
+<a href="#pendiente">Configuración</a> · <a href="#sql">SQL Server</a> · <a href="#entra">Entra ID</a> · <a href="#informes">Informes</a> ·
 <a href="#consultas">Consultas</a> · <a href="/conectar">MCP</a> · <a href="/admin/usuarios">Usuarios</a> ·
 <a href="/admin/permisos">Permisos</a> · <a href="/admin/cuentas">Cuentas locales</a> ·
 <a href="/admin/docs">Documentación</a></p>
@@ -308,6 +326,7 @@ async def status_page(request: Request, comprobar: str = "", mensaje: str = ""):
 <div class="actions"><a class="button" href="/conectar">Ver configuración</a></div></article>
 <article class="card"><h3>Documentación técnica</h3><p>Arquitectura, instalación, seguridad, Entra ID, APIs.</p>
 <div class="actions"><a class="button" href="/admin/docs">Abrir</a></div></article></div>
+{pending_section()}
 {"".join(sections).replace("{csrf}", escape(csrf_token(request)))}
 <h2>Cambios de administración</h2>{f"<table><tr><th>Fecha (UTC)</th><th>Persona</th><th>Operación</th><th>Detalle</th></tr>{events}</table>" if events else "<p>Ninguno.</p>"}"""
     return ui.page(request, "Administración", body, active="admin")

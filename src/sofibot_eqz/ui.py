@@ -29,9 +29,22 @@ def page(request: Request, title: str, body: str, *, active: str = "", status: i
         local = ' <span class="tag">cuenta local</span>' if who.via == "local" else ""
         account = (f'<span class="who">{escape(who.name or who.email)}{local}</span>'
                    '<a href="/auth/logout">Cerrar sesión</a>')
+    if who is not None and ROLE_ADMIN in who.roles and active != "admin":
+        body = pending_notice() + body
     html = (SHELL.replace("{title}", escape(title)).replace("{nav}", nav).replace("{account}", account)
             .replace("{body}", body))
     return HTMLResponse(html, status)
+
+
+def pending_notice() -> str:
+    """For administrators: a line while something essential is still to configure (SQL Server, Entra ID)."""
+    from .settings_check import pending
+
+    required = [item["area"] for item in pending() if item["required"]]
+    if not required:
+        return ""
+    return (f'<p class="notice">Falta por configurar: {escape(", ".join(required))}. '
+            '<a href="/admin#pendiente">Ver qué falta y cómo completarlo</a>.</p>')
 
 
 def notice(text: str) -> str:

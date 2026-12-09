@@ -199,7 +199,11 @@ docker compose logs sofibot --tail 20
 3. con `Sofibot.Admin`, el menú tiene **Administración**.
 
 ❌ **Si no**:
-- `RuntimeError: SOFIBOT_AUTH=entra needs ...` en el log → falta una variable del paso C1.
+- No aparece el botón de Microsoft y el log dice `SOFIBOT_AUTH=entra but Entra ID is not configured yet (...)`
+  → falta una variable del paso C1 (la lista entre paréntesis). Mientras tanto solo entran las cuentas
+  locales, y Administración → Pendiente de configurar lo muestra.
+- Usuario y contraseña correctos, pero vuelve a la página de entrada → se ha abierto por `http://` desde
+  otro equipo: abrirlo por `https://`.
 - Microsoft muestra un código `AADSTS…` → tabla de [problemas frecuentes](#problemas-frecuentes).
 
 Todavía no verás nada más: nadie tiene roles (paso C3).

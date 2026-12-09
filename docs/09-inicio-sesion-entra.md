@@ -187,8 +187,10 @@ Abrir `https://informes.empresa.local`. Debe redirigir al inicio de sesión de M
 volver al portal, con el nombre del usuario y "Cerrar sesión" arriba a la derecha. El
 administrador ve **Administración** en el menú.
 
-Si falta algún valor en `.env`, el portal no arranca y `docker compose logs sofibot`
-indica cuál falta.
+Si falta algún valor de Entra ID en `.env`, el portal arranca igualmente, pero solo pueden
+entrar las cuentas locales: no aparece el botón de Microsoft, `docker compose logs sofibot`
+dice qué falta y un administrador lo ve en Administración → **Pendiente de configurar**
+(ver [Empezar con lo mínimo](#empezar-con-lo-mínimo-solo-una-cuenta-local)).
 
 ---
 
@@ -315,6 +317,28 @@ de la contraseña (scrypt), nunca la contraseña. Se ven en Administración → 
 Se gestionan en el servidor con el comando `sofibot local-account`, que debe ejecutar una persona
 (nunca un asistente de IA: muestra o pide contraseñas). Las cuentas con TOTP también se pueden
 crear desde el portal, si se activa ([más abajo](#crear-cuentas-con-totp-desde-el-portal)).
+
+### Empezar con lo mínimo: solo una cuenta local
+
+Para comprobar que el portal arranca y que se puede entrar, antes de tener la base de datos o
+el registro de Entra ID, basta con:
+
+```ini
+SOFIBOT_AUTH=local          # o entra: mientras falten sus datos, entran solo las cuentas locales
+```
+
+y una cuenta local (`supersofi`, que ya viene creada, o la que se cree con
+`sofibot local-account add`). Lo demás puede quedar vacío: el portal arranca, la cuenta local
+entra y, como administrador, ve en **Administración → Pendiente de configurar** qué falta
+(SQL Server, Entra ID, tokens), qué no funciona hasta entonces y cómo completarlo, sin mostrar
+nunca los valores. Mientras falte algo imprescindible, el resto de páginas muestra un aviso con
+el enlace. Sin SQL Server no se generan informes, y los builds programados se saltan con un
+aviso en el log. En el servidor, `sofibot config` hace la misma comprobación.
+
+Desde otro equipo, el portal tiene que abrirse por **HTTPS** ([08 · HTTPS](08-acceso-https.md)):
+por `http://dirección` el navegador no guarda la sesión y, aunque la contraseña sea correcta,
+vuelve a la página de entrada (la página lo avisa). Para probar sin HTTPS, con un túnel SSH desde
+el equipo propio: `ssh -L 8080:localhost:8080 usuario@servidor` y abrir `http://localhost:8080`.
 
 ### Crear el administrador de emergencia
 
@@ -570,4 +594,7 @@ Las APIs de las funcionalidades (`/api/code`, `/api/query`) usan Entra ID: ver
 | Las APIs responden 403 `does not have the Sofibot.… role` | Falta darle a la persona el rol de esa funcionalidad en Administración → Usuarios |
 | Cuenta local: "Demasiados intentos fallidos" | 5 contraseñas erróneas en 15 minutos: esperar. Si no se recuerda, `sofibot local-account passwd <usuario>` en el servidor |
 | El conector de una cuenta local responde `Invalid token` | El token caducó, se cambió la contraseña o falta `SOFIBOT_LOCAL_SECRET` (en `.env.consultas` también): generar otro en Conectar tu IA |
+| Usuario y contraseña correctos, pero vuelve a la página de entrada | Se ha abierto por `http://` desde otro equipo y el navegador no guarda la sesión sin HTTPS: abrirlo por `https://` ([08](08-acceso-https.md)) o con un túnel SSH a `localhost` |
+| No aparece el botón *Iniciar sesión con Microsoft* | Falta algún valor de Entra ID en `.env` o `SOFIBOT_PUBLIC_URL` no empieza por `https://`: Administración → Pendiente de configurar dice cuál |
+| "Inicio de sesión no disponible todavía" | `SOFIBOT_AUTH=entra` sin sus datos y sin ninguna cuenta local: completar Entra ID o crear una cuenta local |
 | Pide iniciar sesión otra vez tras reiniciar Sofibot | Normal: las sesiones se cierran al reiniciar. Con Microsoft ya iniciado, vuelve a entrar sin escribir la contraseña |

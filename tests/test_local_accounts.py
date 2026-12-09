@@ -161,6 +161,51 @@ def test_entra_mode_offers_both_ways_in(folders, monkeypatch):
     assert "Ana" in page and "Administración" not in page and "cuenta local" not in page
 
 
+def test_entra_not_configured_yet_lets_local_accounts_in(folders, monkeypatch):
+    """SOFIBOT_AUTH=entra with Entra ID still to fill in: the portal starts, local accounts sign in."""
+    monkeypatch.setenv("SOFIBOT_AUTH", "entra")
+    for name in ("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "SOFIBOT_PUBLIC_URL", "SOFIBOT_QUERY_URL",
+                 "SQLSERVER_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    from sofibot_eqz.server import app
+
+    with TestClient(app, base_url="https://testserver", follow_redirects=False) as client:  # runs the start-up
+        assert client.get("/auth/login").status_code == 503  # neither Entra ID nor a local account yet
+        add_account()
+        form = client.get("/auth/login").text
+        assert 'name="contrasena"' in form and "/auth/microsoft" not in form
+        assert client.get("/auth/microsoft").headers["location"] == "/auth/login"
+        assert client.get("/auth/callback", params={"code": "c", "state": "s"}).headers["location"] == "/auth/login"
+        local_sign_in(client)
+        explore = client.get("/explore").text
+        assert "Falta por configurar" in explore and "Conexión con SQL Server" in explore
+        admin = client.get("/admin").text
+        assert "Pendiente de configurar" in admin and "ENTRA_CLIENT_SECRET" in admin and "SQLSERVER_PASSWORD" in admin
+
+
+@pytest.mark.parametrize("base_url, headers, warned", [
+    ("http://192.168.1.20:8080", {}, True),
+    ("http://servidor:8080", {}, True),
+    ("http://localhost:8080", {}, False),
+    ("http://127.0.0.1:8080", {}, False),
+    ("https://informes.empresa.test", {}, False),
+    ("http://informes.empresa.test", {"X-Forwarded-Proto": "https"}, False),  # behind the HTTPS proxy
+])
+def test_sign_in_page_explains_plain_http_from_another_computer(local_portal, base_url, headers, warned):
+    local_portal.base_url = base_url
+    page = local_portal.get("/auth/login", headers=headers).text
+    assert ("Sin HTTPS el navegador no guarda la sesión" in page) is warned
+
+
+def test_admin_without_anything_to_configure_sees_no_notice(local_portal, monkeypatch):
+    for name, value in {"SQLSERVER_HOST": "h", "SQLSERVER_DATABASE": "d", "SQLSERVER_USER": "u",
+                        "SQLSERVER_PASSWORD": "p", "SOFIBOT_ADMIN_TOKEN": "a" * 40}.items():
+        monkeypatch.setenv(name, value)
+    local_sign_in(local_portal)
+    assert "Falta por configurar" not in local_portal.get("/explore").text
+    assert "Pendiente de configurar" not in local_portal.get("/admin").text
+
+
 # --- Sofibot's own tokens -----------------------------------------------------------------
 
 def test_tokens_identify_the_account_until_its_password_changes(folders, monkeypatch):

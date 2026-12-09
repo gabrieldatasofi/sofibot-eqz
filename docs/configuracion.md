@@ -56,6 +56,9 @@ a quien os ayude, también a un asistente de IA.
 ## Inicio de sesión con Microsoft Entra ID
 
 Solo con `SOFIBOT_AUTH=entra`. Ver [09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md).
+Mientras falte alguna, el portal arranca y solo entran las cuentas locales; Administración →
+Pendiente de configurar dice cuáles faltan. Lo mismo con SQL Server: sin sus variables el portal
+funciona, pero no genera informes.
 
 | Variable | Por defecto | Descripción |
 |---|---|---|

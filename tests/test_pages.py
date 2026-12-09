@@ -170,7 +170,8 @@ def test_admin_status(admin):
     for text in ("SQL Server y tablas Gold", "Missing settings", "Microsoft Entra ID", "Accesibles (2)",
                  "gold.ventas", "Funcionalidad 1", "Funcionalidad 2", "No configurado"):
         assert text in page, text
-    assert "secret" not in page  # the client secret is never shown
+    assert "x9-clave-de-cliente" not in page  # the client secret is never shown
+    assert "Pendiente de configurar" in page and "SQLSERVER_HOST" in page  # no SQL Server in the tests
 
 
 def test_admin_edits_permissions(admin, folders):
