@@ -270,6 +270,8 @@ def test_sql_server_settings_are_tested_before_saving(sql_admin, folders):
     # The administration record has the names of the settings, never their values.
     events = sql_admin.get("/admin").text
     assert "conexión SQL Server" in events and "SQLSERVER_PASSWORD" in events and SQL_PASSWORD not in events
+    # "Pendiente de configurar" counts the connection saved here, not only .env: next comes the contract.
+    assert "Conexión con SQL Server" not in events and "Contrato de esquema" in events
 
 
 def test_an_empty_password_keeps_the_saved_one(sql_admin):

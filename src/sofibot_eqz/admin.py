@@ -116,7 +116,7 @@ def contract() -> dict | None:
 def pending_section() -> str:
     """What is still to configure, so an installation can start with a minimal .env and be completed
     later. Setting names and their effect only, never values (settings_check.pending)."""
-    items = settings_check.pending(os.environ, schema_exists=contract() is not None)
+    items = settings_check.pending(schema_exists=contract() is not None)
     if not items:
         return f"""<h2 id="pendiente">Configuración</h2>
 <p>{state(True, "Completa")}: SQL Server, inicio de sesión y tokens configurados.</p>"""
