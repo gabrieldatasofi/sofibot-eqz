@@ -34,8 +34,9 @@ Además, Sofibot:
   si alguien que los conocía deja de necesitarlos.
 - `ENTRA_CLIENT_SECRET` (inicio de sesión con Entra ID) solo está en `.env`, caduca y se
   renueva en Entra ID ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md)).
-- `SOFIBOT_LOCAL_SECRET` (tokens de las cuentas locales) va en `.env` y `.env.consultas` con
-  el mismo valor. Quien lo conozca puede fabricar tokens para cualquier cuenta local: se trata
+- `SOFIBOT_LOCAL_SECRET` (tokens de las cuentas locales y del MCP del portal) va en `.env` y
+  `.env.consultas` con el mismo valor; si se deja vacía, el portal genera una en
+  `acceso/.clave-tokens` (permisos 600, fuera de git) y el servicio de consultas la lee de ahí. Quien lo conozca puede fabricar tokens para cualquier cuenta local: se trata
   como `SOFIBOT_ADMIN_TOKEN`. Cambiarlo anula todos los tokens de las cuentas locales.
 
 ## Usuarios del portal

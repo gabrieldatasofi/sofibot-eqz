@@ -28,6 +28,8 @@ ajustes/
 # acordada con EQZ (solo hash y roles). Copias que guarda la administración en cada cambio.
 usuarios.json
 /acceso/permisos.json
+# Clave de los tokens de Sofibot, generada por el portal si SOFIBOT_LOCAL_SECRET está vacía.
+/acceso/.clave-tokens
 # Cuentas con TOTP: guardan el secreto de cada app de autenticación (basta para generar códigos).
 /acceso/cuentas-totp.json
 .copias/

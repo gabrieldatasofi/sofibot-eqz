@@ -21,6 +21,7 @@ dependencies = [
     "requests>=2.32,<3",       # el portal reenvía consultas al servicio de consultas
     "markdown>=3.7,<4",        # documentación técnica en la página de administración
     "segno>=1.6,<2",           # QR del alta de una cuenta con TOTP (sofibot local-account)
+    "mcp>=1.30,<2",            # el portal es el servidor MCP de crear informes (/mcp)
 ]
 
 [project.optional-dependencies]

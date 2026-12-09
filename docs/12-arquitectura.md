@@ -108,7 +108,14 @@ Detalle: [09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md).
 
 ## Conectores MCP
 
-Se descargan en `/conectar` y se instalan en el equipo de cada persona (`mcp-server/`):
+**El portal es el servidor MCP de crear informes** (`mcp_informes.py`, en `/mcp`): la IA de
+cada persona se conecta a esa dirección e inicia sesión en Sofibot desde el navegador (OAuth 2.1
+con PKCE, tokens firmados por Sofibot, vuelta solo al propio equipo). Las mismas herramientas que
+`/api/code`, sin datos ([10](10-api-informes.md#conectar-el-asistente-de-ia-el-portal-es-el-servidor-mcp-recomendado)).
+Las consultas nunca pasan por ahí.
+
+También hay conectores que se descargan en `/conectar` y se instalan en el equipo de cada
+persona (`mcp-server/`), para Claude Desktop y para las consultas:
 
 | Conector | Herramientas | Devuelve datos |
 |---|---|---|

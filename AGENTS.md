@@ -57,7 +57,8 @@ Use the `nuevo-informe` skill (.claude/skills/nuevo-informe/SKILL.md). In short:
   and `access.py` (roles per user and tables per role, in `acceso/`; Entra only signs in;
   local accounts with Sofibot's own tokens, docs/09):
   - functionality 1, writing reports: `drafts.py`, `review.py`, `report_guide.md` (keep it in
-    sync with docs/04 and the skill), `/api/code`, `mcp-server/sofibot_informes_mcp.py`; docs/10;
+    sync with docs/04 and the skill), `/api/code`, `mcp_informes.py` (the portal as MCP server at /mcp,
+    with its own OAuth sign-in), `mcp-server/sofibot_informes_mcp.py`; docs/10;
   - functionality 2, data queries: `consultas/` (its own app, container and settings),
     `mcp-server/sofibot_consultas_mcp.py`; the portal's /consultas page only forwards the
     user's own token to it; docs/11.

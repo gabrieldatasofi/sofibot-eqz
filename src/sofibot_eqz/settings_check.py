@@ -48,8 +48,10 @@ def _local_secret(env, lines: list, problems: list) -> bool:
     """SOFIBOT_LOCAL_SECRET: optional; the same value in the portal and the query service."""
     value = env.get("SOFIBOT_LOCAL_SECRET", "").strip()
     if not value:
-        lines.append(f"  {'SOFIBOT_LOCAL_SECRET':32} vacía: las cuentas locales no podrán usar conectores ni Consultas")
-        return False
+        generated = identity.token_secret({}) is not None
+        lines.append(f"  {'SOFIBOT_LOCAL_SECRET':32} vacía: "
+                     + ("se usa la generada en acceso/" if generated else "el portal la genera al arrancar en acceso/"))
+        return generated
     usable = identity.local_secret(env) is not None
     lines.append(f"  {'SOFIBOT_LOCAL_SECRET':32} {FILLED if usable else SHORT + ' o igual a otro token'}")
     if not usable:
@@ -105,12 +107,12 @@ def pending(env=None, schema_exists: bool | None = None) -> list[dict]:
                           "completarlas." + (f" {problem[1]}" if problem[1] else ""),
                 "how": "Datos del registro de la aplicación en Entra ID, en .env (docs/09-inicio-sesion-entra.md). "
                        "La dirección pública necesita HTTPS (docs/08-acceso-https.md)."})
-    if sign_in in auth.PER_USER and identity.local_secret(env) is None:
+    if sign_in in auth.PER_USER and env.get("SOFIBOT_LOCAL_SECRET", "").strip() and identity.local_secret(env) is None:
         items.append({
-            "area": "Tokens de las cuentas locales", "settings": ["SOFIBOT_LOCAL_SECRET"], "required": False,
-            "effect": "Las cuentas locales entran en el portal, pero no pueden usar los conectores de Claude y "
-                      "Codex ni la página Consultas.",
-            "how": "32 caracteres o más, distinta de los otros tokens: "
+            "area": "Clave de los tokens", "settings": ["SOFIBOT_LOCAL_SECRET"], "required": False,
+            "effect": "La clave puesta en .env no vale, así que no se aceptan tokens de Sofibot: los conectores de "
+                      "Claude y Codex y la página Consultas no funcionan.",
+            "how": "32 caracteres o más y distinta de los otros tokens, o vacía para que el portal la genere sola: "
                    "python3 -c \"import secrets; print(secrets.token_urlsafe(48))\"."})
     if _status(env, "SOFIBOT_ADMIN_TOKEN", 32) != FILLED:
         items.append({

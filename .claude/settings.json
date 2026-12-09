@@ -21,6 +21,7 @@
       "Read(**/cuentas-totp.json)",
       "Read(**/.copias/**)",
       "Read(**/ajustes/**)",
+      "Read(**/.clave-tokens)",
       "Bash(sofibot build:*)",
       "Bash(sofibot check:*)",
       "Bash(sofibot local-account:*)",

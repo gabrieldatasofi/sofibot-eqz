@@ -243,7 +243,8 @@ def local_section() -> str:
     if problem:
         rows.append(("SOFIBOT_LOCAL_ACCOUNTS", state(False, problem)))
     rows.append(("Tokens para sus conectores (SOFIBOT_LOCAL_SECRET)",
-                 state(True, f"Configurado · duran {identity.token_days()} días") if identity.local_secret()
+                 state(True, f"{'Configurado' if identity.local_secret() else 'Generado automáticamente'} · duran "
+                       f"{identity.token_days()} días") if identity.token_secret()
                  else state(None, "No configurado: las cuentas locales no pueden usar conectores ni Consultas")))
     return f"""<h3 id="locales">Cuentas locales (sin Entra ID)</h3>
 <table>{"".join(f"<tr><th>{escape(k)}</th><td>{v}</td></tr>" for k, v in rows)}</table>
@@ -251,6 +252,12 @@ def local_section() -> str:
 código de una aplicación de autenticación. Se gestionan en el servidor con <code>sofibot local-account</code>
 (docs/09-inicio-sesion-entra.md). Cada entrada queda en el registro del portal; tras 5 intentos erróneos en
 15 minutos el acceso se bloquea un rato.</p>"""
+
+
+def mcp_enabled() -> bool:
+    from . import mcp_informes
+
+    return mcp_informes.enabled()
 
 
 def functionality_one() -> str:
@@ -267,6 +274,8 @@ def functionality_one() -> str:
 <tr><th>Informes publicados</th><td>{len(projects.projects())} proyectos, {len(projects.built())} generados</td></tr>
 <tr><th>Borradores</th><td>{" · ".join(f"{pages.STATUS[k]}: {v}" for k, v in counts.items())}</td></tr>
 <tr><th>Builds programados</th><td>{escape(os.environ.get("SOFIBOT_BUILD_SCHEDULE", "") or "ninguno")}</td></tr>
+<tr><th>MCP en el portal (/mcp)</th><td>{state(True, "Activo: cada persona autoriza a su IA desde el navegador") if mcp_enabled()
+    else state(None, "Desactivado (necesita SOFIBOT_AUTH=entra o local y la API de informes)")}</td></tr>
 <tr><th>MCP</th><td><code>sofibot_informes_mcp.py</code>: describe_schema, list_reports, list_drafts, create_draft,
 read_file, write_file, check_draft, submit_draft, draft_status, delete_draft. Nunca devuelve datos.</td></tr></table>
 <h3>Últimas operaciones</h3>{f"<table><tr><th>Fecha (UTC)</th><th>Persona</th><th>Operación</th><th>Informe</th></tr>{events}</table>" if events else "<p>Ninguna.</p>"}"""

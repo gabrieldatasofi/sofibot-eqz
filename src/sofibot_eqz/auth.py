@@ -91,7 +91,7 @@ def api_token(request: Request) -> str | None:
     user = request.session.get("user") or {}
     if user.get("local"):
         account = local_account(user)
-        if account is None or identity.local_secret() is None:
+        if account is None or identity.token_secret() is None:
             return None
         return identity.issue_token(user["email"], account, minutes=15)
     key = request.session.get("api")

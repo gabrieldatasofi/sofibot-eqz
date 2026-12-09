@@ -246,6 +246,44 @@ def local_secret(env=os.environ) -> str | None:
     return value if len(value) >= 32 and value not in others else None
 
 
+GENERATED_SECRET = ".clave-tokens"
+
+
+def generated_secret_file():
+    from . import config
+
+    return config.ACCESS_DIR / GENERATED_SECRET
+
+
+def token_secret(env=os.environ) -> str | None:
+    """The key that signs Sofibot's own tokens: SOFIBOT_LOCAL_SECRET when it is set; when it is
+    empty, the one the portal generated at its first start (acceso/.clave-tokens, never in git),
+    which the query service reads from the same folder. Nothing to configure by default."""
+    if env.get("SOFIBOT_LOCAL_SECRET", "").strip():
+        return local_secret(env)
+    try:
+        value = generated_secret_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value if len(value) >= 32 else None
+
+
+def ensure_token_secret(env=os.environ) -> bool:
+    """At the portal's start: generate acceso/.clave-tokens if there is no key. True if it did."""
+    if env.get("SOFIBOT_LOCAL_SECRET", "").strip() or token_secret(env):
+        return False
+    path = generated_secret_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(secrets.token_urlsafe(48), encoding="utf-8")
+    try:
+        temporary.chmod(0o600)
+    except OSError:
+        pass
+    os.replace(temporary, path)
+    return True
+
+
 def token_days(env=os.environ) -> int:
     """How long a token from the page 'Conectar tu IA' lasts (SOFIBOT_LOCAL_TOKEN_DAYS, 1 to 365)."""
     try:
@@ -259,7 +297,7 @@ def issue_token(name: str, account: dict, minutes: int, env=os.environ) -> str:
     """A token for a local account, for the MCP servers and the query service."""
     import jwt
 
-    secret = local_secret(env)
+    secret = token_secret(env)
     if secret is None:
         raise IdentityError("SOFIBOT_LOCAL_SECRET is not configured (32 characters or more)")
     now = int(time.time())
@@ -274,7 +312,7 @@ def from_local_token(token: str, env=os.environ) -> Identity:
 
     from .access import load_local_accounts
 
-    secret = local_secret(env)
+    secret = token_secret(env)
     if secret is None:
         raise IdentityError("Sofibot tokens are not accepted here (SOFIBOT_LOCAL_SECRET is not configured)")
     try:

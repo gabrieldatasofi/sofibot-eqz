@@ -418,12 +418,41 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
     body = f"""<h1>Conectar tu IA</h1>
 <p>Usa Sofibot desde la IA con la que ya trabajas. Con tus permisos podrás: {"; ".join(escape(m) for m in mine)}.</p>
 <h2>1 · Ten instalada tu IA</h2><p class="meta">Si ya tienes una, pasa al paso 2.</p><div class="cards">{ais}</div>
-{automatic}
+{direct_section(request, who)}
+{f'<details><summary><b>Para Claude Desktop: el conector instalado en tu equipo</b></summary>{automatic}</details>'
+ if direct_available(who) else automatic}
 <h2>3 · Probarlo</h2><p>En Claude o Codex, pregunta: <em>«¿Qué puedo consultar en Sofibot?»</em> o
 <em>«Crea en Sofibot un informe de ventas por mes con Excel»</em>. La primera vez puede pedirte iniciar sesión.</p>
 {"" if local else f'<details{" open" if not exe else ""}><summary><b>Configuración manual (avanzado)</b></summary>{where}{blocks}</details>'}
 <p class="meta">Los datos que consulta tu IA llegan a su proveedor: úsala solo con la cuenta de IA que autorice la empresa.</p>"""
     return ui.page(request, "Conectar tu IA", body, active="conectar")
+
+
+def direct_available(who) -> bool:
+    from . import mcp_informes
+
+    return mcp_informes.enabled() and (who is None or ROLE_AUTHOR in who.roles)
+
+
+def direct_section(request: Request, who) -> str:
+    """The portal is the MCP server of report writing: its address and the one command per AI."""
+    from . import mcp_informes
+
+    if not direct_available(who):
+        return ""
+    url = escape(mcp_informes.base_url(request) + mcp_informes.PATH)
+    return f"""<h2>2 · Conectar directamente (recomendado)</h2>
+<p>Sofibot es un servidor MCP. Tu IA se conecta a esta dirección y, la primera vez, abre el navegador para que entres
+en Sofibot y pulses <b>Autorizar</b>. No hay nada que instalar ni tokens que copiar.</p>
+<p><code class="once">{url}</code></p>
+<h4>Claude Code</h4><pre><code>claude mcp add --transport http sofibot-informes {url}</code></pre>
+<p class="meta">En la carpeta del repositorio de Sofibot ya viene configurado (fichero <code>.mcp.json</code>): al abrir
+Claude Code allí, aprueba «sofibot-informes» y escribe <code>/mcp</code> para iniciar sesión.</p>
+<h4>Codex</h4><pre><code>codex mcp add sofibot-informes --url {url}
+codex mcp login sofibot-informes</code></pre>
+<p class="meta">Solo para crear informes: tu IA ve la estructura de tus tablas, nunca datos. Claude Desktop y claude.ai
+se conectan desde los servidores de Anthropic y solo llegan a Sofibot si tiene una dirección HTTPS pública; para
+ellos, usa el conector instalado en tu equipo (abajo).</p>"""
 
 
 def csrf_token(request: Request) -> str:
@@ -446,7 +475,7 @@ async def personal_token(request: Request):
     if not expected or not secrets.compare_digest((fields.get("csrf") or [""])[0], expected):
         return RedirectResponse("/conectar", 303)
     account = auth.local_account(request.session.get("user") or {})
-    if account is None or identity.local_secret() is None:
+    if account is None or identity.token_secret() is None:
         return ui.page(request, "Conectar tu IA", "<h1>Conectar tu IA</h1>" + ui.notice(
             "Esta instalación no emite tokens: falta SOFIBOT_LOCAL_SECRET. Avisa a sistemas (docs/09-inicio-sesion-entra.md)."),
             active="conectar", status=503)

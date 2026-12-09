@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, access, admin, auth, config, drafts, identity, pages, projects, review, settings_check
+from . import __version__, access, admin, auth, config, drafts, identity, mcp_informes, pages, projects, review, settings_check
 from .db import Gold
 from .identity import ROLE_AUTHOR, Identity
 
@@ -95,11 +95,20 @@ async def lifespan(_app):
                      ", ".join(f"{n}{' (TOTP)' if a['tipo'] == access.TOTP else ''}" for n, a in sorted(accounts.items())))
         elif sign_in == "local":
             log.warning("SOFIBOT_AUTH=local but there is no local account: create one with  sofibot local-account add NAME")
+        try:
+            if identity.ensure_token_secret():
+                log.info("Generated the key for Sofibot's tokens in acceso/%s (SOFIBOT_LOCAL_SECRET is empty)",
+                         identity.GENERATED_SECRET)
+        except OSError as exc:
+            log.warning("Cannot write the key for Sofibot's tokens in acceso/ (%s): set SOFIBOT_LOCAL_SECRET", exc)
+        if mcp_informes.enabled():
+            log.info("MCP server for writing reports at %s (sign-in with Sofibot)", mcp_informes.PATH)
     times = schedule_times()
     if times:
         threading.Thread(target=scheduler, args=(times,), daemon=True, name="build-schedule").start()
         log.info("Scheduled builds of every report at %s", ", ".join(f"{h:02d}:{m:02d}" for h, m in times))
-    yield
+    async with mcp_informes.running():
+        yield
 
 
 app = FastAPI(title="Sofibot Equivalenza", version=__version__, lifespan=lifespan,
@@ -109,7 +118,7 @@ app = FastAPI(title="Sofibot Equivalenza", version=__version__, lifespan=lifespa
 @app.middleware("http")
 async def viewer_sign_in(request: Request, call_next):
     path = request.url.path
-    if path == "/health" or path.startswith(("/api/admin/", "/api/code/")):  # these APIs have their own tokens
+    if path == "/health" or path.startswith(("/api/admin/", "/api/code/", *mcp_informes.OPEN_PATHS)):  # own tokens
         return await call_next(request)
     if path in ("/", "/conexion.json") and auth.per_user():  # landing page; ids for the connector installer
         return await call_next(request)
@@ -265,6 +274,9 @@ def code_submit(slug: str, caller: Identity = Depends(code_caller)):
 
 
 app.include_router(code)
+# The MCP server of functionality 1 and its sign-in (OAuth), before the portal's other routes.
+app.router.routes[0:0] = mcp_informes.routes
+app.include_router(mcp_informes.router)
 app.include_router(review.router)
 app.include_router(pages.router)
 app.include_router(admin.router)

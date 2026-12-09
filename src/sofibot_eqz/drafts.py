@@ -56,12 +56,20 @@ PER_USER_MODES = ("entra", "local")
 
 
 def api_mode(env=os.environ) -> str:
-    """SOFIBOT_CODE_API: off (default), entra or local (each author with their own token: from
-    Microsoft or, for a local account, from Sofibot; both are accepted in either mode) or token
-    (one shared SOFIBOT_API_TOKEN, for tests: nobody knows who did what). Unset with a token: token."""
+    """SOFIBOT_CODE_API: entra or local (each author with their own token: from Microsoft or, for a
+    local account, from Sofibot; both are accepted in either mode), off, or token (one shared
+    SOFIBOT_API_TOKEN, for tests: nobody knows who did what).
+
+    Unset: on (local) when each person signs in (SOFIBOT_AUTH=entra or local), so that the portal's
+    MCP server works out of the box for the users with the author role; token with a shared token;
+    off otherwise."""
     value = env.get("SOFIBOT_CODE_API", "").strip().lower()
     if not value:
-        return "token" if env.get("SOFIBOT_API_TOKEN") else "off"
+        if env.get("SOFIBOT_API_TOKEN"):
+            return "token"
+        from .auth import PER_USER
+
+        return "local" if env.get("SOFIBOT_AUTH", "").strip().lower() in PER_USER else "off"
     if value not in API_MODES:
         raise DraftError(f"SOFIBOT_CODE_API must be one of {', '.join(API_MODES)}", 503)
     return value

@@ -40,11 +40,12 @@ para ver informes. Un revisor no puede publicar un borrador que haya enviado él
 En `.env`:
 
 ```ini
-SOFIBOT_AUTH=entra          # el portal con Entra ID (necesario para la página de revisión)
-SOFIBOT_CODE_API=entra      # la API de informes con la cuenta de cada autor
+SOFIBOT_AUTH=entra          # o local: cada persona inicia sesión (necesario para la página de revisión)
 ```
 
-`SOFIBOT_CODE_API=off` (por defecto) la desactiva. `SOFIBOT_CODE_API=token` usa un token
+Con `SOFIBOT_AUTH=entra` o `local`, la API de informes y el servidor MCP del portal están
+**activados por defecto** para las personas con el rol `Sofibot.Autor`.
+`SOFIBOT_CODE_API=off` los desactiva. `SOFIBOT_CODE_API=token` usa un token
 compartido (`SOFIBOT_API_TOKEN`) **solo para pruebas**: no se sabe qué persona hizo cada
 cosa, no se filtra por tablas y el registro pone "token compartido".
 
@@ -109,7 +110,45 @@ persona, operación, informe, detalle): crear, escribir, enviar, vista previa, p
 rechazar y borrar. El historial de un borrador se ve en `/revision/<informe>` y en
 `GET /api/code/drafts/<slug>`. El log del portal también lo anota (`Report code API: ...`).
 
-## Conectar el asistente de IA (MCP)
+## Conectar el asistente de IA: el portal es el servidor MCP (recomendado)
+
+El portal sirve las herramientas MCP en **`<dirección del portal>/mcp`** (por ejemplo
+`http://localhost:8080/mcp`). No hay nada que instalar en el equipo de cada persona ni tokens
+que copiar:
+
+1. Se añade la dirección a la IA:
+   - **Claude Code**: `claude mcp add --transport http sofibot-informes http://localhost:8080/mcp`.
+     En la carpeta del repositorio de Sofibot ya viene en `.mcp.json`: al abrir Claude Code allí se
+     aprueba «sofibot-informes» una vez;
+   - **Codex**: `codex mcp add sofibot-informes --url http://localhost:8080/mcp` y
+     `codex mcp login sofibot-informes`.
+2. La primera vez, la IA abre el navegador en Sofibot (en Claude Code, con `/mcp`). La persona
+   entra con su cuenta local o de Microsoft, ve qué pide la IA y pulsa **Autorizar**.
+3. Desde entonces la IA trabaja con los roles y las tablas de esa persona. La página **Conectar tu
+   IA** del portal muestra la dirección y los comandos exactos.
+
+Cómo funciona (especificación de autorización de MCP, OAuth 2.1):
+
+- `/mcp` sin token responde 401 e indica dónde iniciar sesión
+  (`/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`). Las
+  direcciones se construyen con la que usó la IA, así que funciona con cualquier nombre o puerto,
+  también detrás del proxy HTTPS.
+- La IA se registra sola (`/oauth/register`), pero **solo con direcciones de vuelta en el mismo
+  equipo** (`http://localhost`, `127.0.0.1`): un enlace no puede mandar la autorización de una
+  persona a otro servidor. Para añadir otra, `SOFIBOT_MCP_REDIRECT_URIS` (separadas por comas).
+  Los clientes registrados se guardan en `ajustes/clientes-mcp.json`.
+- `/oauth/authorize` exige PKCE (S256) y lleva a `/oauth/autorizar`, una página del portal con
+  el inicio de sesión normal, donde la persona autoriza o cancela.
+- Los tokens los firma Sofibot (la misma clave que los de las cuentas locales): el de acceso dura
+  1 hora y el de renovación `SOFIBOT_LOCAL_TOKEN_DAYS` días (30), y cada renovación lo cambia.
+  En cada uso se comprueba que la persona sigue pudiendo: si una cuenta local cambia de
+  contraseña (o `sofibot local-account revoke`), o alguien pierde el rol `Sofibot.Autor`, deja de
+  funcionar al momento.
+- Claude Desktop y claude.ai se conectan desde los servidores de Anthropic: solo llegan al
+  portal si tiene una dirección HTTPS pública. Para ellos sigue el conector instalado en el
+  equipo (abajo).
+
+## Conectar el asistente de IA con el conector instalado en el equipo
 
 `mcp-server/sofibot_informes_mcp.py` presenta la API como herramientas MCP (`describe_schema`,
 `list_reports`, `list_drafts`, `create_draft`, `read_file`, `write_file`, `check_draft`,

@@ -63,7 +63,10 @@ def test_pending_says_what_is_missing_and_what_it_stops():
     assert areas["Conexión con SQL Server"]["required"]
     assert areas["Conexión con SQL Server"]["settings"] == ["SQLSERVER_HOST", "SQLSERVER_DATABASE", "SQLSERVER_USER",
                                                             "SQLSERVER_PASSWORD"]
-    assert not areas["Tokens de las cuentas locales"]["required"] and not areas["API de administración"]["required"]
+    assert "Clave de los tokens" not in areas  # empty: the portal generates it
+    assert not areas["API de administración"]["required"]
+    short = {i["area"]: i for i in pending({"SOFIBOT_AUTH": "local", "SOFIBOT_LOCAL_SECRET": "corta"}, True)}
+    assert not short["Clave de los tokens"]["required"]
     assert "Contrato de esquema" not in areas  # comes after the connection
     assert pending({"SQLSERVER_AUTH": "windows", "SQLSERVER_HOST": "h"}, True)[0]["settings"] == ["SQLSERVER_DATABASE"]
 
