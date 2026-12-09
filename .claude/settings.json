@@ -1,5 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledMcpjsonServers": ["sofibot-informes"],
   "permissions": {
     "allow": [
       "Edit(reports/**/generate.py)",

@@ -118,8 +118,9 @@ que copiar:
 
 1. Se añade la dirección a la IA:
    - **Claude Code**: `claude mcp add --transport http sofibot-informes http://localhost:8080/mcp`.
-     En la carpeta del repositorio de Sofibot ya viene en `.mcp.json`: al abrir Claude Code allí se
-     aprueba «sofibot-informes» una vez;
+     En la carpeta del repositorio de Sofibot ya viene en `.mcp.json` y aprobado en
+     `.claude/settings.json`: al abrir Claude Code allí por primera vez basta con confiar en la
+     carpeta (Claude Code no acepta la aprobación de un repositorio en el que aún no se confía);
    - **Codex**: `codex mcp add sofibot-informes --url http://localhost:8080/mcp` y
      `codex mcp login sofibot-informes`.
 2. La primera vez, la IA abre el navegador en Sofibot (en Claude Code, con `/mcp`). La persona
