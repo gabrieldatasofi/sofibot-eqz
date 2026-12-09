@@ -156,7 +156,11 @@ Cómo funciona (especificación de autorización de MCP, OAuth 2.1):
   persona a otro servidor. Para añadir otra, `SOFIBOT_MCP_REDIRECT_URIS` (separadas por comas).
   Los clientes registrados se guardan en `ajustes/clientes-mcp.json`.
 - `/oauth/authorize` exige PKCE (S256) y lleva a `/oauth/autorizar`, una página del portal con
-  el inicio de sesión normal, donde la persona autoriza o cancela.
+  el inicio de sesión normal, donde la persona autoriza o cancela. Con
+  `SOFIBOT_MCP_AUTO_AUTHORIZE=1`, si la persona ya ha iniciado sesión en Sofibot, la página se
+  aprueba sola (queda en el log). Está desactivado por defecto: la página enseña qué IA pide actuar
+  en nombre de la persona, y sin ella un programa de su propio equipo podría conseguir ese acceso
+  sin que lo viera.
 - Los tokens los firma Sofibot (la misma clave que los de las cuentas locales): el de acceso dura
   1 hora y el de renovación `SOFIBOT_LOCAL_TOKEN_DAYS` días (30), y cada renovación lo cambia.
   En cada uso se comprueba que la persona sigue pudiendo: si una cuenta local cambia de

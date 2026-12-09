@@ -106,7 +106,8 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     (folders / "mcp" / "dist").mkdir(parents=True)
     (folders / "mcp" / "dist" / "sofibot-mcp.exe").write_bytes(b"MZ fake")
     page = client.get("/conectar").text
-    assert "Descargar la extensión para Claude Desktop" in page and "Opción A" in page
+    assert page.count('href="/descargas/sofibot-informes.mcpb"') == 2 and "Opción A" in page
+    assert page.index("Conectar Claude Desktop") < page.index("¿Qué IA usas?")  # the one button, first
     assert "Añadir conector personalizado" not in page  # localhost: Anthropic's servers cannot reach it
     assert "el conector anterior de Sofibot" in page
     bundle = zipfile.ZipFile(io.BytesIO(client.get("/descargas/sofibot-informes.mcpb").content))

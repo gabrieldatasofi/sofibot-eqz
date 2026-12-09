@@ -494,10 +494,12 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
         if exe:
             desktop_ways.append(f"""<h3>Opción A · Extensión de Sofibot (recomendada)</h3>
 <p>Funciona aunque Sofibot solo se pueda abrir desde la red de la empresa.</p>
-<ol><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Descargar la extensión para Claude Desktop</a></li>
+<ol><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a>
+(descarga la extensión de Sofibot, con la dirección de esta instalación)</li>
 <li>Haz <b>doble clic</b> en el fichero descargado (<code>sofibot-informes.mcpb</code>). Claude Desktop se abre y
 muestra la extensión: pulsa <b>Instalar</b>.</li>
-<li>Se abre el navegador en Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>. Ya está: no tendrás que repetirlo.</li></ol>
+<li>Se abre el navegador en Sofibot: entra con tu cuenta{"" if mcp_informes.auto_authorize() else " y pulsa <b>Autorizar</b>"}.
+Ya está: no tendrás que repetirlo.</li></ol>
 <p class="meta">Si las herramientas de Sofibot no aparecen en Claude después de autorizar, cierra Claude Desktop
 y vuelve a abrirlo. La extensión guarda su acceso en <code>%USERPROFILE%\\.sofibot\\</code>, solo en este
 equipo: nunca contraseñas ni datos.</p>""")
@@ -521,7 +523,17 @@ Anthropic, no desde tu equipo.</p>
                 + (" y es el que permite consultar datos" if queries else "") + ": quien ya lo tiene no tiene que "
                 "cambiar nada.")
         steps = direct_section(request, who) + f'<h2 id="claude-desktop">Claude Desktop</h2>{desktop}'
-        intro = f"""<h2>¿Qué IA usas?</h2><div class="cards">{cards}</div>
+        quick = ""
+        if exe:
+            last = ("Se abre Sofibot y queda conectado (si te lo pide, entra con tu cuenta)."
+                    if mcp_informes.auto_authorize() else "Se abre Sofibot: entra si te lo pide y pulsa <b>Autorizar</b>.")
+            quick = f"""<div class="notice"><p><b>¿Usas Claude Desktop?</b> Conéctalo con un botón:</p>
+<p><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a></p>
+<ol><li>Abre el fichero que se descarga (en la barra de descargas del navegador).</li>
+<li>Claude Desktop pregunta si quieres instalar Sofibot: pulsa <b>Instalar</b>.</li>
+<li>{last}</li></ol></div>
+"""
+        intro = quick + f"""<h2>¿Qué IA usas?</h2><div class="cards">{cards}</div>
 <div class="notice"><p><b>Cómo se conecta cada una</b></p><p>{both}</p></div>
 """
     else:

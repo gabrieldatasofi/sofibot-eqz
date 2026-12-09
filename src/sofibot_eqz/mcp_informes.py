@@ -533,6 +533,17 @@ def _page(request: Request, title: str, body: str, status: int = 200) -> HTMLRes
     return ui.page(request, title, f"<h1>{escape(title)}</h1>{body}", active="conectar", status=status)
 
 
+def auto_authorize(env=os.environ) -> bool:
+    """SOFIBOT_MCP_AUTO_AUTHORIZE=1: a person already signed in to Sofibot is not asked to press Autorizar.
+    Off by default: the page shows who asks for what before an AI may act in the person's name."""
+    return env.get("SOFIBOT_MCP_AUTO_AUTHORIZE", "").strip() == "1"
+
+
+def _claims(request: Request, who) -> dict:
+    session_user = request.session.get("user") or {}
+    return {"sub": who.email, "name": who.name, "via": who.via, "ver": session_user.get("v") if who.via == "local" else None}
+
+
 @router.get("/autorizar", response_class=HTMLResponse)
 def consent(request: Request, solicitud: str = ""):
     found = provider.pending_request(solicitud) if enabled() else None
@@ -543,6 +554,12 @@ def consent(request: Request, solicitud: str = ""):
     if who is None or ROLE_AUTHOR not in who.roles:
         return _page(request, "Sin permiso para crear informes", ui.notice(
             f"Tu usuario no tiene el rol {ROLE_AUTHOR}: pide a un administrador de Sofibot que te lo dé."), 403)
+    if auto_authorize():
+        target = provider.grant(solicitud, _claims(request, who))
+        if target is not None:
+            log.info("MCP authorized automatically (SOFIBOT_MCP_AUTO_AUTHORIZE): %s, client %s",
+                     who.email, found["client_name"] or "-")
+            return RedirectResponse(target, 303)
     target = urlparse(str(found["params"].redirect_uri))
     name = found["client_name"] or "Un asistente de IA"
     token = escape(_csrf(request))
@@ -575,9 +592,7 @@ async def decide(request: Request):
     if who is None or ROLE_AUTHOR not in who.roles:
         return _page(request, "Sin permiso para crear informes", ui.notice(
             f"Tu usuario no tiene el rol {ROLE_AUTHOR}."), 403)
-    session_user = request.session.get("user") or {}
-    claims = {"sub": who.email, "name": who.name, "via": who.via, "ver": session_user.get("v") if who.via == "local" else None}
-    target = provider.grant(key, claims)
+    target = provider.grant(key, _claims(request, who))
     if target is None:
         return _page(request, "Autorización caducada", ui.notice("Vuelve a conectar Sofibot desde tu IA."), 400)
     return RedirectResponse(target, 303)

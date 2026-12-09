@@ -10,7 +10,7 @@
   (contraseña: un token clásico de GitHub con permiso write:packages).
 
   Pasos:
-    1. Comprueba sofibot-mcp.exe (lo construye con mcp-server\build-exe.ps1 si falta).
+    1. Comprueba sofibot-mcp.exe (lo construye con mcp-server\build-exe.ps1 si falta o si su código ha cambiado).
     2. Construye la imagen ghcr.io/gabrieldatasofi/sofibot-eqz:<versión> (y :latest).
     3. Pasa los tests dentro de la imagen: si fallan, no se publica nada.
     4. Sube la imagen y anota su huella (sha256).
@@ -37,7 +37,11 @@ if (git -C $root status --porcelain) {
 
 Step '1/5 Conectores para Claude y Codex (sofibot-mcp.exe)'
 $exe = Join-Path $root 'mcp-server\dist\sofibot-mcp.exe'
-if (-not (Test-Path $exe)) { & (Join-Path $root 'mcp-server\build-exe.ps1') }
+# Se reconstruye si falta o si algún fichero de mcp-server\ es más nuevo: si no, la imagen llevaría un
+# programa antiguo (por ejemplo, sin la extensión de Claude Desktop, "sofibot-mcp.exe portal").
+$sources = Get-ChildItem (Join-Path $root 'mcp-server') -File | Where-Object { $_.Extension -in '.py', '.txt', '.ps1' }
+$stale = -not (Test-Path $exe) -or ($sources | Where-Object { $_.LastWriteTime -gt (Get-Item $exe).LastWriteTime })
+if ($stale) { & (Join-Path $root 'mcp-server\build-exe.ps1') }
 & $exe comprobar; Check 'La comprobación de sofibot-mcp.exe'
 
 Step '2/5 Construir la imagen'

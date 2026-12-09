@@ -190,3 +190,18 @@ def test_report_api_is_on_by_default_with_per_person_sign_in():
     assert drafts.api_mode({"SOFIBOT_AUTH": "entra"}) == "local"  # both accept both kinds of token
     assert drafts.api_mode({}) == "off"
     assert drafts.api_mode({"SOFIBOT_AUTH": "local", "SOFIBOT_CODE_API": "off"}) == "off"
+
+
+def test_auto_authorize_skips_the_page_only_when_turned_on(client, monkeypatch):
+    client_id = register(client).json()["client_id"]
+    local_sign_in(client)
+    _, challenge = pkce()
+    consent = authorize(client, client_id, challenge)
+    assert client.get(consent).status_code == 200  # off by default: the person sees who asks for what
+    monkeypatch.setenv("SOFIBOT_MCP_AUTO_AUTHORIZE", "1")
+    consent = authorize(client, client_id, challenge, state="estado-2")
+    back = client.get(consent)
+    assert back.status_code == 303
+    target = urlparse(back.headers["location"])
+    assert f"{target.scheme}://{target.netloc}{target.path}" == REDIRECT
+    assert parse_qs(target.query)["state"] == ["estado-2"] and parse_qs(target.query)["code"]
