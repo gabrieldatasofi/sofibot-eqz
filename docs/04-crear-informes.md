@@ -202,7 +202,7 @@ el año, `add_filter("Año", "Año", default=2026, compare=True)`) y las medidas
 
 **Tamaño**: todas las filas del dataset van dentro de la página. Hay que agregarlas en SQL
 (mes × tienda, mes × producto…) y limitar el periodo; decenas de miles de filas van bien,
-millones no. El ejemplo `contoso-ventas-tiendas` lleva 36 meses × tiendas.
+millones no. Por ejemplo, 36 meses × tiendas va bien.
 
 ## 5. Ficheros Excel: `Workbook`
 
@@ -263,13 +263,10 @@ docker compose run --rm sofibot sofibot build --all             # todos
 
 ## 8. Ejemplos
 
-`examples/contoso/reports/` contiene dos informes completos sobre la base pública Contoso:
-
-- `contoso-ventas-tiendas`: informe interactivo con barra de filtros (periodo, país, tienda), KPIs,
-  gráficos (con botones de granularidad), tablas que se recalculan y un Excel de dos hojas.
-- `contoso-productos-excel`: solo Excel, tres hojas construidas con `add_query`.
-
-Se prueban con su propio entorno, separado del vuestro: ver `examples/contoso/README.md`.
+- `sofibot new` crea un `generate.py` de plantilla, comentado, listo para editar.
+- La sección 2 muestra un informe completo (página y Excel) y la sección 4, «Barra de
+  filtros», un informe interactivo con KPIs, gráficos y tablas que se recalculan.
+- Los informes ya publicados en `reports/` sirven de modelo para los nuevos.
 
 ## 9. Crear informes con un asistente de IA
 

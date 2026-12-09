@@ -82,7 +82,6 @@ docker compose up -d                                   # portal: http://localhos
 | `mcp-server/` | Servidor MCP para conectar un asistente de IA a la API de informes ([10 · API](docs/10-api-informes.md)) |
 | `consultas/` | Registro del servicio de consultas ([11 · Consultas](docs/11-consultas.md)). Se crea al activarlo |
 | `docs/` | Documentación |
-| `examples/contoso/` | Ejemplo completo sobre la base pública Contoso |
 | `src/sofibot_eqz/` | Código de Sofibot (conexión, informes, Excel, portal) |
 | `tests/` | Pruebas automáticas |
 

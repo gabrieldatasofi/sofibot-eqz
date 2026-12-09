@@ -41,7 +41,7 @@ El proyecto incluye:
 
 - `AGENTS.md`: reglas que el asistente lee automáticamente (solo esquema, nunca datos).
 - `.claude/skills/nuevo-informe/SKILL.md`: el proceso paso a paso para crear un informe.
-- `examples/contoso/reports/`: informes completos que el asistente usa como modelo.
+- `docs/04-crear-informes.md`: la guía de informes, con ejemplos completos que el asistente usa como modelo.
 
 ## Paso a paso
 

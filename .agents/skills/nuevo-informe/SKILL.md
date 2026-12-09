@@ -54,8 +54,8 @@ installed locally (a Python virtual environment), `sofibot new ...` is equivalen
 
 ## 4. Write `reports/<slug>/generate.py`
 
-Edit the template and use `examples/contoso/reports/contoso-ventas-tiendas/generate.py`
-as the model for a complete report. Rules:
+Edit the template; docs/04-crear-informes.md has the complete examples
+(sections 2 and 4, "Barra de filtros"). Rules:
 
 - `gold = Gold()`, `with gold.connect() as con:` and every query with
   `gold.query(sql, [params], connection=con)`. `?` parameters for every value; table and
@@ -72,9 +72,8 @@ as the model for a complete report. Rules:
   store, a limited period, tens of thousands of rows at most), `add_filter` for period
   (`kind="range"`) and the main dimensions, then `add_dynamic_kpi`, `add_dynamic_chart` and
   `add_dynamic_table` with `Sum`/`Ratio`/`Distinct` (from `sofibot_eqz`). Every table and
-  chart gets an Excel button that downloads what it shows with the filters applied. Model:
-  `examples/contoso/reports/contoso-ventas-tiendas/generate.py`; reference:
-  docs/04-crear-informes.md, "Barra de filtros".
+  chart gets an Excel button that downloads what it shows with the filters applied. Model and
+  reference: docs/04-crear-informes.md, "Barra de filtros".
 - Excel: `Workbook.from_manifest(PROJECT, subtitle=...)`, `add_sheet`/`add_query` with real
   values and `formats` (`eur`, `usd`, `percent`, `integer`, `month`...), a note with definitions.
 - The final `print` only names the report.

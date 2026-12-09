@@ -795,7 +795,7 @@ class Report:
         return index_path
 
 
-# Datasofi report style: brand HEX from config/datasofi-style.json, matching the Contoso Data Portal.
+# Datasofi report style: brand HEX from config/datasofi-style.json.
 REPORT_CSS = """
 @font-face{font-family:Roboto;src:url('assets/fonts/Roboto-Regular.ttf');font-weight:400;font-display:swap}
 @font-face{font-family:Roboto;src:url('assets/fonts/Roboto-Medium.ttf');font-weight:500;font-display:swap}

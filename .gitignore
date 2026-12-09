@@ -18,7 +18,7 @@ secretos*.env
 ajustes/
 
 # Borradores escritos por la API de informes (docs/10-api-informes.md)
-# (en cualquier carpeta reports/, también la de Contoso; tienen correos de usuarios)
+# (en cualquier carpeta reports/; tienen correos de usuarios)
 .borradores/
 .admin/
 
@@ -40,8 +40,6 @@ usuarios.json
 # Informes generados y ficheros de datos: nunca en git.
 output/*
 !output/.gitkeep
-examples/contoso/output/
-examples/contoso/consultas/
 *.xlsx
 *.csv
 *.parquet
@@ -63,3 +61,6 @@ mcp-server/dist/
 
 # Paquetes de instalación generados por publicar-imagen.ps1
 dist-instalacion/
+
+# Entorno de pruebas interno de Datasofi (Contoso): fuera del repositorio.
+/examples/

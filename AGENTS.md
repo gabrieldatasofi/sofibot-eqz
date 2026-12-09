@@ -6,8 +6,7 @@ Work only from the schema contract `reports/gold_schema.json` and write code; a 
 reviews it, builds it against the real data and checks the result.
 
 When a rule blocks an action, stop, say which rule blocks it (docs/06-seguridad.md) and
-propose the safe alternative (a person running the step, or the Contoso example
-database). Do not look for workarounds.
+propose the safe alternative (a person running the step, or synthetic data). Do not look for workarounds.
 
 - Never read `.env`, `ajustes/` (SQL Server settings saved from the portal), `output/`, `*.xlsx`,
   `*.csv` or any built report.
@@ -16,12 +15,11 @@ database). Do not look for workarounds.
 - Never run `sofibot local-account` (it shows or asks for passwords and TOTP secrets: a
   person runs it), never read `acceso/cuentas-locales.json` or `acceso/cuentas-totp.json`,
   and never ask for or use a local account's password, TOTP code or personal token.
-- The only exception is the public Contoso example on a Datasofi development machine,
-  through its own environment: `docker compose -f examples/contoso/compose.yaml ...`, whose
-  configuration (`examples/contoso/.env`, never read either) only ever points at the
-  Contoso database. Never run these commands with the project's `compose.yaml` or `.env`.
-  Even with Contoso, report only whether a build passed and its structure, not values, and
-  never read `examples/contoso/output/`.
+- This project's `compose.yaml`, `.env`, `ajustes/` and `output/` always count as the
+  client's, on any machine and whatever database they point at: never run the project's
+  compose or read those files. A person runs them.
+- Datasofi keeps a test environment on the public Contoso database outside this
+  repository. It is not part of the product and grants no exception here.
 
 # The product's query agent is not an exception for you
 
@@ -29,8 +27,7 @@ Sofibot may include a query feature where an LLM answers end users with Gold dat
 each user's permissions. That is product behaviour, approved by the client (which model
 and provider receive the data) and documented in docs/06-seguridad.md. It is not an
 exception to the policy above: while designing, building, testing or debugging that
-feature, you still never see the client's data. Use the Contoso example or synthetic
-data, never the client's database, the query API, its MCP server or its audit table.
+feature, you still never see the client's data. Use synthetic data, never the client's database, the query API, its MCP server or its audit table.
 
 # Writing a report
 

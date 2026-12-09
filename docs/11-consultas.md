@@ -75,8 +75,7 @@ docker compose run --rm sofibot sofibot catalog
 ```
 
 El catálogo es código, como los informes: lo puede proponer un asistente de IA viendo solo
-el esquema (funcionalidad 1) y lo revisa una persona. Ejemplo completo:
-`examples/contoso/reports/catalogo.json`.
+el esquema (funcionalidad 1) y lo revisa una persona.
 
 ## Instalación
 
