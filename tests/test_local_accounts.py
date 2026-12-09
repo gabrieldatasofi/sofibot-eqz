@@ -206,6 +206,115 @@ def test_admin_without_anything_to_configure_sees_no_notice(local_portal, monkey
     assert "Pendiente de configurar" not in local_portal.get("/admin").text
 
 
+SQL_FORM = {"SQLSERVER_HOST": "sql.empresa.test", "SQLSERVER_PORT": "1433", "SQLSERVER_DATABASE": "Almacen",
+            "SQLSERVER_AUTH": "sql", "SQLSERVER_USER": "sofibot_lectura", "SQLSERVER_GOLD_SCHEMA": "gold",
+            "SQLSERVER_ENCRYPT": "yes", "SQLSERVER_QUERY_TIMEOUT": "300"}
+SQL_PASSWORD = "Contraseña-De-Prueba-1"
+
+
+class FakeServer:
+    """Stands in for db.Gold in a connection test: says who connected, reads no rows."""
+    works = True
+
+    def __init__(self, settings):
+        self.settings = settings
+
+    def server_info(self):
+        if not FakeServer.works:
+            raise RuntimeError("Login failed for user")
+        assert self.settings.password == SQL_PASSWORD
+        return {"version": "16.0", "edition": "Developer", "login": self.settings.user, "schema_exists": True,
+                "read_only_login": True, "tables": []}
+
+
+@pytest.fixture
+def sql_admin(local_portal, monkeypatch):
+    from sofibot_eqz import db
+
+    for name in db.SQL_KEYS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(db, "Gold", FakeServer)
+    FakeServer.works = True
+    local_sign_in(local_portal)
+    return local_portal
+
+
+def post_sql(client, action, **changes):
+    form = client.get("/admin/sqlserver")
+    return client.post("/admin/sqlserver", data={"csrf": csrf(form.text), "accion": action, **SQL_FORM, **changes})
+
+
+def test_admin_sees_the_sql_server_card_and_a_waiting_wheel(sql_admin):
+    page = sql_admin.get("/admin").text
+    assert "Conexión a SQL Server" in page and 'href="/admin/sqlserver"' in page
+    assert "Falta: SQLSERVER_HOST" in page
+    assert 'data-wait="Comprobando la conexión' in page and "spinner" in page
+
+
+def test_sql_server_settings_are_tested_before_saving(sql_admin, folders):
+    from sofibot_eqz import db, settings_check
+
+    FakeServer.works = False
+    response = post_sql(sql_admin, "probar", SQLSERVER_PASSWORD=SQL_PASSWORD)
+    assert response.status_code == 400 and "No se puede conectar" in response.text and "No se ha guardado" in response.text
+    assert db.saved_settings() == {} and SQL_PASSWORD not in response.text
+    FakeServer.works = True
+    response = post_sql(sql_admin, "probar", SQLSERVER_PASSWORD=SQL_PASSWORD)
+    assert response.status_code == 200 and "Conexión correcta y guardada" in response.text
+    saved = db.saved_settings()
+    assert saved["SQLSERVER_HOST"] == "sql.empresa.test" and saved["SQLSERVER_PASSWORD"] == SQL_PASSWORD
+    assert settings_check.sql_missing() == []  # the portal now has a connection
+    assert db.Settings.from_environment().database == "Almacen"
+    page = sql_admin.get("/admin/sqlserver").text
+    assert SQL_PASSWORD not in page and "guardado aquí" in page and "Hay una configurada" in page
+    # The administration record has the names of the settings, never their values.
+    events = sql_admin.get("/admin").text
+    assert "conexión SQL Server" in events and "SQLSERVER_PASSWORD" in events and SQL_PASSWORD not in events
+
+
+def test_an_empty_password_keeps_the_saved_one(sql_admin):
+    from sofibot_eqz import db
+
+    assert post_sql(sql_admin, "guardar", SQLSERVER_PASSWORD=SQL_PASSWORD).status_code == 303
+    assert post_sql(sql_admin, "probar", SQLSERVER_DATABASE="Otra").status_code == 200
+    assert db.saved_settings()["SQLSERVER_PASSWORD"] == SQL_PASSWORD and db.saved_settings()["SQLSERVER_DATABASE"] == "Otra"
+    assert post_sql(sql_admin, "olvidar").status_code == 303
+    assert db.saved_settings() == {}
+
+
+@pytest.mark.parametrize("changes, problem", [
+    ({"SQLSERVER_HOST": "sql;Trusted_Connection=yes"}, "Servidor"),
+    ({"SQLSERVER_PORT": "99999"}, "Puerto"),
+    ({"SQLSERVER_DATABASE": ""}, "Base de datos"),
+    ({"SQLSERVER_GOLD_SCHEMA": "gold; drop"}, "Esquema Gold"),
+    ({"SQLSERVER_AUTH": "otra"}, "Autenticación"),
+    ({"SQLSERVER_PASSWORD": ""}, "Contraseña"),
+])
+def test_sql_server_form_is_checked(sql_admin, changes, problem):
+    from sofibot_eqz import db
+
+    response = post_sql(sql_admin, "guardar", **{"SQLSERVER_PASSWORD": SQL_PASSWORD, **changes})
+    assert response.status_code == 400 and problem in response.text
+    assert db.saved_settings() == {}
+
+
+def test_saved_settings_win_over_env_but_not_in_the_query_service(folders, monkeypatch):
+    from sofibot_eqz import db
+
+    monkeypatch.setenv("SQLSERVER_HOST", "desde-env")
+    monkeypatch.delenv(db.SERVICE_VARIABLE, raising=False)
+    db.save_settings({"SQLSERVER_HOST": "desde-portal", "OTRA": "no"})
+    assert db.sql_environment()["SQLSERVER_HOST"] == "desde-portal" and "OTRA" not in db.saved_settings()
+    monkeypatch.setenv(db.SERVICE_VARIABLE, "consultas")
+    assert db.sql_environment()["SQLSERVER_HOST"] == "desde-env"
+
+
+def test_local_account_tag_is_readable_on_the_blue_header():
+    from sofibot_eqz import ui
+
+    assert "background:#eef2f8;color:var(--blue)" in ui.STYLE
+
+
 # --- Sofibot's own tokens -----------------------------------------------------------------
 
 def test_tokens_identify_the_account_until_its_password_changes(folders, monkeypatch):

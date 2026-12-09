@@ -21,6 +21,8 @@ services:
       # Usuarios, roles, permisos y cuentas locales: la carpeta acceso/ de la raíz, la misma
       # con Contoso o con cualquier otra base (docs/09-inicio-sesion-entra.md).
       - ../../acceso:/app/acceso
+      # Conexión a SQL Server guardada desde Administración (gana a .env). Solo el portal.
+      - ./ajustes:/app/ajustes
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

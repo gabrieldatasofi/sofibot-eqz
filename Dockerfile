@@ -40,9 +40,9 @@ COPY mcp-server ./mcp-server
 
 # reports/: proyectos de informe (código). output/: informes generados. acceso/: usuarios, roles y
 # permisos (docs/09-inicio-sesion-entra.md). consultas/: registro del servicio de consultas
-# (docs/11-consultas.md). Se montan como volúmenes.
-RUN mkdir -p /app/reports /app/output /app/acceso /app/consultas \
-    && chown sofibot:sofibot /app/reports /app/output /app/acceso /app/consultas
+# (docs/11-consultas.md). ajustes/: conexión a SQL Server guardada desde Administración. Se montan como volúmenes.
+RUN mkdir -p /app/reports /app/output /app/acceso /app/consultas /app/ajustes \
+    && chown sofibot:sofibot /app/reports /app/output /app/acceso /app/consultas /app/ajustes
 USER sofibot
 EXPOSE 8080
 

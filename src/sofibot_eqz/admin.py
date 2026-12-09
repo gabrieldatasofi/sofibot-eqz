@@ -8,6 +8,7 @@
                    temporary password (their owner sets a password and scans the QR code at the
                    first sign-in), reset or delete them. Password-only accounts: only on the
                    server, with  sofibot local-account
+- /admin/sqlserver the portal's SQL Server connection, saved in ajustes/sqlserver.json (wins over .env)
 - /admin/docs      the technical documentation shipped with this version (docs/*.md)
 
 Entra ID only signs users in; roles are given here (access.py). Shows configuration and
@@ -130,6 +131,28 @@ En el servidor, <code>sofibot config</code> da la misma comprobación.</p>
 <div class="scroll"><table><tr><th>Qué</th><th>Falta</th><th>Hasta entonces</th><th>Cómo</th></tr>{rows}</table></div>"""
 
 
+def connection_check(settings) -> tuple[bool, str]:
+    """(connected, HTML) for a connection test: server, login and permissions, never rows."""
+    from .db import Gold, connection_hint
+
+    try:
+        info = Gold(settings).server_info()
+    except Exception as exc:
+        hint = connection_hint(exc)
+        log.warning("Admin database check failed: %s", exc)
+        return False, ('<p class="notice bad-notice" role="alert"><b>No se puede conectar.</b> '
+                       f'{escape(hint or "Detalle en el log del portal (docker compose logs sofibot).")}</p>')
+    return True, ('<p class="notice ok-notice" role="status"><b>Conexión correcta</b> con SQL Server.</p><table>'
+                  + "".join(f"<tr><th>{escape(k)}</th><td>{v}</td></tr>" for k, v in [
+                      ("Versión", escape(f"{info['version']} · {info['edition']}")),
+                      ("Login conectado", escape(info["login"])),
+                      ("El esquema existe", state(info["schema_exists"], "Sí" if info["schema_exists"] else "No")),
+                      ("Login de solo lectura", state(info["read_only_login"], "Sí" if info["read_only_login"]
+                                                      else "No: tiene permisos de escritura o es propietario")),
+                      ("Tablas y vistas que ve", str(len(info["tables"]))),
+                  ]) + "</table>")
+
+
 def database_section(check: bool) -> str:
     from .db import Settings
 
@@ -142,25 +165,7 @@ def database_section(check: bool) -> str:
                 ("Tiempo máximo por consulta", f"{settings.query_timeout} s")]
     except RuntimeError as exc:
         rows, settings_error = [], ui.notice(str(exc))
-    result = ""
-    if check and settings is not None:
-        from .db import Gold, connection_hint
-
-        try:
-            info = Gold(settings).server_info()
-            result = ("<table>" + "".join(f"<tr><th>{escape(k)}</th><td>{v}</td></tr>" for k, v in [
-                ("Conexión", state(True, "Correcta")),
-                ("Versión", escape(f"{info['version']} · {info['edition']}")),
-                ("Login conectado", escape(info["login"])),
-                ("El esquema existe", state(info["schema_exists"], "Sí" if info["schema_exists"] else "No")),
-                ("Login de solo lectura", state(info["read_only_login"], "Sí" if info["read_only_login"]
-                                                else "No: tiene permisos de escritura o es propietario")),
-                ("Tablas y vistas que ve", str(len(info["tables"]))),
-            ]) + "</table>")
-        except Exception as exc:
-            hint = connection_hint(exc)
-            log.warning("Admin database check failed: %s", exc)
-            result = ui.notice(f"No se puede conectar. {hint or 'Detalle en el log del portal.'}")
+    result = connection_check(settings)[1] if check and settings is not None else ""
     schema = contract()
     if schema is None:
         schema_html = ui.notice("No existe reports/gold_schema.json: genéralo con el botón de abajo o con sofibot schema.")
@@ -177,8 +182,9 @@ def database_section(check: bool) -> str:
 <p class="meta">Conexión del portal (builds de informes y vistas previas). El servicio de consultas tiene su propia
 conexión y su propio login, en .env.consultas.</p>
 {settings_error}<table>{"".join(f"<tr><th>{escape(k)}</th><td>{escape(str(v))}</td></tr>" for k, v in rows)}</table>
-<div class="actions"><a class="button" href="/admin?comprobar=1#sql">Comprobar la conexión</a>
-<form method="post" action="/admin/esquema" style="margin:0"><input type="hidden" name="csrf" value="{{csrf}}">
+<div class="actions"><a class="button primary" href="/admin/sqlserver">Configurar la conexión</a>
+<a class="button" href="/admin?comprobar=1#sql" data-wait="{WAIT}">Comprobar la conexión</a>
+<form method="post" action="/admin/esquema" style="margin:0" data-wait="Leyendo las tablas Gold de SQL Server…"><input type="hidden" name="csrf" value="{{csrf}}">
 <button>Actualizar el contrato de esquema</button></form></div>{result}
 <h3>Contrato de esquema</h3>{schema_html}"""
 
@@ -318,6 +324,9 @@ async def status_page(request: Request, comprobar: str = "", mensaje: str = ""):
 <a href="/admin/docs">Documentación</a></p>
 <div class="cards"><article class="card"><h3>Usuarios</h3><p>Quién entra en Sofibot y con qué roles.</p>
 <div class="actions"><a class="button primary" href="/admin/usuarios">Editar usuarios</a></div></article>
+<article class="card"><h3>Conexión a SQL Server</h3><p>Servidor, base de datos, login y cifrado: lo que va en .env,
+desde aquí.</p><p>{sql_state()}</p>
+<div class="actions"><a class="button primary" href="/admin/sqlserver">Configurar conexión</a></div></article>
 <article class="card"><h3>Permisos por tabla</h3><p>Qué tablas Gold da cada rol de datos.</p>
 <div class="actions"><a class="button" href="/admin/permisos">Editar permisos</a></div></article>
 <article class="card"><h3>Cuentas locales</h3><p>Cuentas sin Entra ID, con contraseña y código TOTP del móvil.</p>
@@ -330,6 +339,181 @@ async def status_page(request: Request, comprobar: str = "", mensaje: str = ""):
 {"".join(sections).replace("{csrf}", escape(csrf_token(request)))}
 <h2>Cambios de administración</h2>{f"<table><tr><th>Fecha (UTC)</th><th>Persona</th><th>Operación</th><th>Detalle</th></tr>{events}</table>" if events else "<p>Ninguno.</p>"}"""
     return ui.page(request, "Administración", body, active="admin")
+
+
+def sql_state() -> str:
+    missing = settings_check.sql_missing()
+    return state(False, "Falta: " + ", ".join(missing)) if missing else state(True, "Configurada")
+
+
+HOST = re.compile(r"[A-Za-z0-9._\-]+(\\[A-Za-z0-9._$\-]+)?")
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+FIELDS = [  # (setting, label, help)
+    ("SQLSERVER_HOST", "Servidor", "Nombre o IP. Un SQL Server del mismo equipo, desde Docker: host.docker.internal. "
+                                   "Instancia con nombre: servidor\\INSTANCIA (y el puerto vacío)."),
+    ("SQLSERVER_PORT", "Puerto", "1433 normalmente. Vacío para una instancia con nombre."),
+    ("SQLSERVER_DATABASE", "Base de datos", "La base que tiene el esquema Gold."),
+    ("SQLSERVER_AUTH", "Autenticación", ""),
+    ("SQLSERVER_USER", "Usuario (login)", "Login de solo lectura (sql/crear-login-lectura.sql). Con Entra ID: el Id. de aplicación."),
+    ("SQLSERVER_PASSWORD", "Contraseña", ""),
+    ("SQLSERVER_GOLD_SCHEMA", "Esquema Gold", "Esquema donde están las tablas o vistas Gold (gold, dbo...)."),
+    ("SQLSERVER_ENCRYPT", "Cifrado", ""),
+    ("SQLSERVER_TRUST_CERTIFICATE", "Aceptar un certificado autofirmado", ""),
+    ("SQLSERVER_QUERY_TIMEOUT", "Tiempo máximo por consulta (segundos)", ""),
+]
+SHOWN_KEYS = [key for key, _, _ in FIELDS if key != "SQLSERVER_PASSWORD"]
+DEFAULTS = {"SQLSERVER_PORT": "1433", "SQLSERVER_AUTH": "sql", "SQLSERVER_GOLD_SCHEMA": "gold",
+            "SQLSERVER_ENCRYPT": "yes", "SQLSERVER_TRUST_CERTIFICATE": "0", "SQLSERVER_QUERY_TIMEOUT": "300"}
+WAIT = "Comprobando la conexión con SQL Server… puede tardar unos segundos."
+
+
+def sql_form_values(fields: dict[str, list[str]]) -> tuple[dict[str, str], list[str]]:
+    """The settings posted by the form, checked. An empty password keeps the current one."""
+    from .db import AUTH_MODES, ENCRYPT_MODES, sql_environment
+
+    field = lambda name: (fields.get(name) or [""])[0].strip()  # noqa: E731
+    values = {key: field(key) for key in SHOWN_KEYS}
+    values["SQLSERVER_TRUST_CERTIFICATE"] = "1" if values["SQLSERVER_TRUST_CERTIFICATE"] == "1" else "0"
+    password = (fields.get("SQLSERVER_PASSWORD") or [""])[0]
+    problems = []
+    if not HOST.fullmatch(values["SQLSERVER_HOST"]) or len(values["SQLSERVER_HOST"]) > 253:
+        problems.append("Servidor: un nombre o una IP (letras, números, puntos y guiones; o servidor\\INSTANCIA).")
+    port = values["SQLSERVER_PORT"]
+    if port and not (port.isdigit() and 0 < int(port) < 65536):
+        problems.append("Puerto: un número entre 1 y 65535, o vacío.")
+    if not values["SQLSERVER_DATABASE"] or len(values["SQLSERVER_DATABASE"]) > 128:
+        problems.append("Base de datos: obligatoria.")
+    if values["SQLSERVER_AUTH"] not in AUTH_MODES:
+        problems.append("Autenticación: elige una de la lista.")
+    elif values["SQLSERVER_AUTH"] != "windows" and not values["SQLSERVER_USER"]:
+        problems.append("Usuario: obligatorio con esta autenticación.")
+    if not IDENTIFIER.fullmatch(values["SQLSERVER_GOLD_SCHEMA"]) or len(values["SQLSERVER_GOLD_SCHEMA"]) > 128:
+        problems.append("Esquema Gold: letras, números y guion bajo, sin espacios.")
+    if values["SQLSERVER_ENCRYPT"] not in ENCRYPT_MODES:
+        problems.append("Cifrado: elige una de la lista.")
+    timeout = values["SQLSERVER_QUERY_TIMEOUT"]
+    if not (timeout.isdigit() and 1 <= int(timeout) <= 3600):
+        problems.append("Tiempo máximo por consulta: entre 1 y 3600 segundos.")
+    if any(ord(c) < 32 for value in [*values.values(), password] for c in value):
+        problems.append("Hay caracteres de control en algún campo.")
+    if password:
+        values["SQLSERVER_PASSWORD"] = password
+    elif values["SQLSERVER_AUTH"] != "windows" and not sql_environment().get("SQLSERVER_PASSWORD"):
+        problems.append("Contraseña: obligatoria (todavía no hay ninguna).")
+    return values, problems
+
+
+def sql_page(request: Request, values: dict[str, str] | None = None, message: str = "", result: str = "",
+             status: int = 200) -> HTMLResponse:
+    """The form. Never shows the password, only whether there is one and where each value comes from."""
+    from .db import saved_settings
+
+    saved, env = saved_settings(), os.environ
+    current = {**{key: env.get(key, "") for key, _, _ in FIELDS}, **saved}
+    shown = {key: (values or {}).get(key, current.get(key) or DEFAULTS.get(key, "")) for key, _, _ in FIELDS}
+    token = escape(csrf_token(request))
+
+    def origin(key: str) -> str:
+        if key in saved:
+            return '<span class="tag mine">guardado aquí</span>'
+        return '<span class="tag">.env</span>' if env.get(key, "").strip() else '<span class="tag">por defecto</span>'
+
+    def option(key: str, value: str, label: str) -> str:
+        return f'<option value="{value}"{" selected" if shown[key] == value else ""}>{escape(label)}</option>'
+
+    has_password = bool(current.get("SQLSERVER_PASSWORD"))
+    inputs = []
+    for key, label, help_text in FIELDS:
+        if key == "SQLSERVER_TRUST_CERTIFICATE":
+            inputs.append(f'<label><input type="checkbox" name="{key}" value="1"{" checked" if shown[key] == "1" else ""}> '
+                          f'{escape(label)} {origin(key)}<br><span class="meta">Solo para pruebas con un SQL Server '
+                          'local: desactiva la comprobación del certificado.</span></label>')
+            continue
+        if key == "SQLSERVER_AUTH":
+            control = (f'<select name="{key}">{option(key, "sql", "Usuario y contraseña de SQL Server")}'
+                       f'{option(key, "entra-sp", "Entra ID, principal de servicio (Azure SQL / Fabric)")}'
+                       f'{option(key, "windows", "Windows (solo fuera de Docker)")}</select>')
+        elif key == "SQLSERVER_ENCRYPT":
+            control = (f'<select name="{key}">{option(key, "yes", "Sí (recomendado)")}'
+                       f'{option(key, "strict", "Estricto (TDS 8)")}{option(key, "no", "No")}</select>')
+        elif key == "SQLSERVER_PASSWORD":
+            control = f'<input type="password" name="{key}" autocomplete="new-password">'
+            help_text = ("Nunca se muestra. Hay una configurada: deja el campo vacío para mantenerla." if has_password
+                         else "Todavía no hay ninguna.")
+        else:
+            numeric = ' inputmode="numeric"' if key in ("SQLSERVER_PORT", "SQLSERVER_QUERY_TIMEOUT") else ""
+            control = f'<input type="text" name="{key}" value="{escape(shown[key])}"{numeric} autocomplete="off">'
+        note = f'<span class="meta">{escape(help_text)}</span>' if help_text else ""
+        inputs.append(f"<label>{escape(label)} {origin(key)}{control}{note}</label>")
+    forget = ""
+    if saved:
+        forget = (f'<form method="post" action="/admin/sqlserver" class="inline"><input type="hidden" name="csrf" '
+                  f'value="{token}"><button name="accion" value="olvidar">Volver a usar solo .env</button> '
+                  '<span class="meta">Borra lo guardado aquí.</span></form>')
+    body = f"""<h1>Conexión a SQL Server</h1>{ui.notice(message) if message else ""}{result}
+<p>La conexión del portal: con ella se generan los informes, se comprueba la conexión y se lee el contrato de
+esquema. Lo que guardes aquí <b>sustituye</b> a lo que haya en <code>.env</code> y se aplica al momento, sin
+reiniciar. El servicio de consultas tiene su propio login, en <code>.env.consultas</code>.</p>
+<form method="post" action="/admin/sqlserver" class="stack" data-wait="{WAIT}">
+<input type="hidden" name="csrf" value="{token}">
+{"".join(inputs)}
+<div class="actions"><button class="primary" name="accion" value="probar">Probar y guardar</button>
+<button name="accion" value="guardar" data-wait="Guardando…">Guardar sin probar</button>
+<a class="button" href="/admin#sql">Volver</a></div></form>
+<p class="meta">«Probar y guardar» solo guarda si la conexión funciona. La contraseña queda en el servidor, en
+<code>ajustes/sqlserver.json</code>, legible solo por el usuario del portal, igual que en <code>.env</code>. En
+producción Linux, si preferís tenerla fuera de la carpeta de Sofibot, dejadla en
+<code>/etc/sofibot/secretos.env</code> y no la escribáis aquí.</p>
+{forget}"""
+    return ui.page(request, "Conexión a SQL Server", body, active="admin", status=status)
+
+
+@router.get("/sqlserver", response_class=HTMLResponse)
+def sql_settings_page(request: Request, mensaje: str = ""):
+    try:
+        administrator(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    return sql_page(request, message=mensaje)
+
+
+@router.post("/sqlserver")
+async def save_sql_settings(request: Request):
+    from .db import Settings, forget_settings, save_settings, saved_settings
+
+    try:
+        who = administrator(request)
+        fields = await posted(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    action = (fields.get("accion") or [""])[0]
+    if action == "olvidar":
+        if forget_settings():
+            record(who.email, "conexión SQL Server", "vuelve a usar .env")
+        return RedirectResponse(f"/admin/sqlserver?mensaje={quote('Se usa de nuevo la conexión de .env.')}", 303)
+    values, problems = sql_form_values(fields)
+    if problems:
+        return sql_page(request, values, result="".join(ui.notice(p) for p in problems), status=400)
+    saved = saved_settings()
+    new = {**saved, **values}  # an empty password keeps the saved one, or the one in .env
+    result = ""
+    if action == "probar":
+        connected, result = await run_in_threadpool(connection_check, Settings.from_environment({**os.environ, **new}))
+        if not connected:
+            return sql_page(request, values, result=result + ui.notice(
+                "No se ha guardado nada. Si escribiste una contraseña nueva, vuelve a escribirla."), status=400)
+    try:
+        save_settings(new)
+    except OSError as exc:
+        log.warning("Cannot save the SQL Server settings: %s", exc)
+        return sql_page(request, values, result=ui.notice(
+            "No se puede guardar en la carpeta ajustes/ del servidor: comprueba que existe y que el portal puede "
+            "escribir en ella (en Linux: sudo chown -R 10001:10001 ajustes)."), status=500)
+    changed = [key for key, _, _ in FIELDS if new.get(key) != saved.get(key)]
+    record(who.email, "conexión SQL Server", "campos: " + (", ".join(changed) or "ninguno"))  # names, never values
+    if action == "probar":
+        return sql_page(request, message="Conexión correcta y guardada. Ya se pueden generar informes.", result=result)
+    return RedirectResponse(f"/admin/sqlserver?mensaje={quote('Guardado sin probar.')}", 303)
 
 
 @router.post("/esquema")

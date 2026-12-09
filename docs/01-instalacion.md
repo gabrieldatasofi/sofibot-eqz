@@ -66,8 +66,8 @@ de solo lectura.
    usuario `10001`. Dos opciones:
 
    ```bash
-   mkdir -p acceso
-   sudo chown -R 10001:10001 reports output acceso
+   mkdir -p acceso ajustes
+   sudo chown -R 10001:10001 reports output acceso ajustes
    ```
 
    o bien ejecutarlo con vuestro usuario, añadiendo a `.env`:

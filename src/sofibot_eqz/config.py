@@ -20,4 +20,7 @@ DOCS_DIR = Path(os.environ.get("SOFIBOT_DOCS_DIR", HOME / "docs")).resolve()
 MCP_DIR = Path(os.environ.get("SOFIBOT_MCP_DIR", HOME / "mcp-server")).resolve()
 # Report code written through the API (drafts.py) until a person publishes it into reports/.
 DRAFTS_DIR = Path(os.environ.get("SOFIBOT_DRAFTS_DIR", REPORTS_DIR / ".borradores")).resolve()
+# Settings an administrator saves from the portal (Administración → Conexión a SQL Server): they win over
+# .env. Only the portal mounts this folder; the query service keeps its own login (.env.consultas).
+SETTINGS_DIR = Path(os.environ.get("SOFIBOT_SETTINGS_DIR", HOME / "ajustes")).resolve()
 BUILD_TIMEOUT = int(os.environ.get("SOFIBOT_BUILD_TIMEOUT", "900"))

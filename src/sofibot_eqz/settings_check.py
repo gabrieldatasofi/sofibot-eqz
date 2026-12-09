@@ -8,7 +8,7 @@ password, a token or a URL.
 import os
 
 from . import auth, config, drafts, identity
-from .db import AUTH_MODES
+from .db import AUTH_MODES, sql_environment
 
 FILLED, MISSING, SHORT = "rellena", "FALTA", "DEMASIADO CORTA"
 # Settings that are a mode, not an address or a secret: their value may be shown.
@@ -57,8 +57,9 @@ def _local_secret(env, lines: list, problems: list) -> bool:
     return usable
 
 
-def sql_missing(env=os.environ) -> list[str]:
-    """The SQL Server settings still empty (or SQLSERVER_AUTH if it is not valid)."""
+def sql_missing(env=None) -> list[str]:
+    """The SQL Server settings still empty (or SQLSERVER_AUTH if it is not valid), in .env or saved from the portal."""
+    env = sql_environment() if env is None else env
     sql_auth = env.get("SQLSERVER_AUTH", "").strip() or "sql"
     if sql_auth not in AUTH_MODES:
         return ["SQLSERVER_AUTH"]
@@ -66,11 +67,12 @@ def sql_missing(env=os.environ) -> list[str]:
     return [name for name in names if not env.get(name, "").strip()]
 
 
-def pending(env=os.environ, schema_exists: bool | None = None) -> list[dict]:
+def pending(env=None, schema_exists: bool | None = None) -> list[dict]:
     """What is still to configure, for the administration page: each item says which settings are
     missing, what does not work until then and how to fix it. Names only, never values.
 
     The portal starts without them: a person signs in with a local account and sees this list."""
+    env = sql_environment() if env is None else env
     if schema_exists is None:
         schema_exists = (config.REPORTS_DIR / config.SCHEMA_FILE.name).is_file()
     items = []
@@ -80,8 +82,9 @@ def pending(env=os.environ, schema_exists: bool | None = None) -> list[dict]:
             "area": "Conexión con SQL Server", "settings": missing, "required": True,
             "effect": "El portal, el inicio de sesión y la administración funcionan, pero no se pueden generar "
                       "informes, comprobar la conexión ni crear el contrato de esquema.",
-            "how": "Rellénalas en .env (en producción Linux, la contraseña en /etc/sofibot/secretos.env) y "
-                   "reinicia con docker compose up -d. El login debe ser de solo lectura: sql/crear-login-lectura.sql."})
+            "how": "En Administración → Conexión a SQL Server, o en .env (en producción Linux, la contraseña en "
+                   "/etc/sofibot/secretos.env) y docker compose up -d. El login debe ser de solo lectura: "
+                   "sql/crear-login-lectura.sql."})
     elif not schema_exists:
         items.append({
             "area": "Contrato de esquema", "settings": ["reports/gold_schema.json"], "required": True,
@@ -117,8 +120,12 @@ def pending(env=os.environ, schema_exists: bool | None = None) -> list[dict]:
     return items
 
 
-def review(env=os.environ, service: str = "portal") -> tuple[list[str], list[str]]:
-    """Return (lines to print, problems). Values never appear, except the modes in SHOWN."""
+def review(env=None, service: str = "portal") -> tuple[list[str], list[str]]:
+    """Return (lines to print, problems). Values never appear, except the modes in SHOWN.
+
+    The portal's SQL Server settings may also come from the administration page (db.saved_settings)."""
+    if env is None:
+        env = os.environ if service == "consultas" else sql_environment()
     lines: list[str] = []
     problems: list[str] = []
     if service == "consultas":

@@ -333,7 +333,9 @@ entra y, como administrador, ve en **Administración → Pendiente de configurar
 (SQL Server, Entra ID, tokens), qué no funciona hasta entonces y cómo completarlo, sin mostrar
 nunca los valores. Mientras falte algo imprescindible, el resto de páginas muestra un aviso con
 el enlace. Sin SQL Server no se generan informes, y los builds programados se saltan con un
-aviso en el log. En el servidor, `sofibot config` hace la misma comprobación.
+aviso en el log. En el servidor, `sofibot config` hace la misma comprobación. La conexión a
+SQL Server se puede completar después desde el propio portal, en **Administración → Conexión a
+SQL Server** ([02](02-conexion-sql-server.md#o-desde-el-portal)).
 
 Desde otro equipo, el portal tiene que abrirse por **HTTPS** ([08 · HTTPS](08-acceso-https.md)):
 por `http://dirección` el navegador no guarda la sesión y, aunque la contraseña sea correcta,

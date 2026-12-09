@@ -14,6 +14,9 @@ a quien os ayude, también a un asistente de IA.
 
 ## SQL Server
 
+También se pueden poner desde el portal, en Administración → Conexión a SQL Server: lo
+guardado allí (en `ajustes/sqlserver.json`) sustituye a estas variables ([02](02-conexion-sql-server.md#o-desde-el-portal)).
+
 | Variable | Por defecto | Descripción |
 |---|---|---|
 | `SQLSERVER_HOST` | — (obligatoria) | Nombre o IP del servidor. `servidor\INSTANCIA` para una instancia con nombre. `host.docker.internal` = el equipo donde corre Docker |

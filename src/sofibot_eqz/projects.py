@@ -18,7 +18,7 @@ import tempfile
 import threading
 
 from . import config
-from .db import DECLARED_TABLES_VARIABLE
+from .db import DECLARED_TABLES_VARIABLE, sql_environment
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 BUILD_LOCK = threading.Lock()  # one build at a time in the portal: scheduled, API or a reviewer's preview
@@ -104,7 +104,7 @@ def run(project: Path, target: Path, capture: bool = False) -> Path:
     staging = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=target.parent))
     try:
         result = subprocess.run([sys.executable, str(project / "generate.py"), "--output", str(staging)],
-                                cwd=project, env={**os.environ, DECLARED_TABLES_VARIABLE: ",".join(data["tables"])},
+                                cwd=project, env={**sql_environment(), DECLARED_TABLES_VARIABLE: ",".join(data["tables"])},
                                 timeout=config.BUILD_TIMEOUT, capture_output=capture,
                                 text=capture, errors="replace" if capture else None)
         if result.returncode:

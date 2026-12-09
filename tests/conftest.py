@@ -14,6 +14,7 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "OUTPUT_DIR", tmp_path / "output")
     monkeypatch.setattr(config, "DRAFTS_DIR", tmp_path / "reports" / ".borradores")
     monkeypatch.setattr(config, "ACCESS_DIR", tmp_path / "acceso")
+    monkeypatch.setattr(config, "SETTINGS_DIR", tmp_path / "ajustes")
     monkeypatch.setenv("SOFIBOT_QUERY_DATA", str(tmp_path / "consultas"))
     (tmp_path / "reports").mkdir()
     return tmp_path

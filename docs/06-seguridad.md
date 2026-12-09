@@ -25,6 +25,11 @@ Además, Sofibot:
 
 - La contraseña del login solo está en `.env`, en el servidor de Sofibot. Permisos
   `chmod 600 .env`. No se guarda en git ni en la imagen Docker (`.dockerignore` la excluye).
+  Si un administrador la escribe en Administración → Conexión a SQL Server, queda en
+  `ajustes/sqlserver.json` (permisos 600, fuera de git, montada solo en el portal: el servicio de
+  consultas no la ve). La página nunca la vuelve a mostrar y el registro de administración solo
+  guarda qué campos cambiaron. Se protege como `.env`; quien prefiera tenerla fuera de la carpeta
+  la deja en `/etc/sofibot/secretos.env` y no la escribe en el portal.
 - `SOFIBOT_ADMIN_TOKEN` y `SOFIBOT_VIEWER_PASSWORD` se generan aleatoriamente y se rotan
   si alguien que los conocía deja de necesitarlos.
 - `ENTRA_CLIENT_SECRET` (inicio de sesión con Entra ID) solo está en `.env`, caduca y se

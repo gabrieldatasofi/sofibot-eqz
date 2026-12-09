@@ -6,6 +6,8 @@ module, is what makes the access read-only.
 """
 from contextlib import contextmanager
 from dataclasses import dataclass
+import json
+import logging
 import os
 import re
 from typing import Any, Iterator, Sequence
@@ -16,6 +18,64 @@ import pyodbc
 pyodbc.pooling = False
 
 AUTH_MODES = ("sql", "windows", "entra-sp")
+ENCRYPT_MODES = ("yes", "strict", "no")
+# The connection settings an administrator can save from the portal (admin.py, /admin/sqlserver).
+SQL_KEYS = ("SQLSERVER_HOST", "SQLSERVER_PORT", "SQLSERVER_DATABASE", "SQLSERVER_AUTH", "SQLSERVER_USER",
+            "SQLSERVER_PASSWORD", "SQLSERVER_GOLD_SCHEMA", "SQLSERVER_ENCRYPT", "SQLSERVER_TRUST_CERTIFICATE",
+            "SQLSERVER_QUERY_TIMEOUT")
+# Set by  sofibot serve-consultas: the query service never uses the portal's saved login.
+SERVICE_VARIABLE = "SOFIBOT_SERVICE"
+log = logging.getLogger("sofibot")
+
+
+def saved_settings_file():
+    from . import config
+
+    return config.SETTINGS_DIR / "sqlserver.json"
+
+
+def saved_settings() -> dict[str, str]:
+    """The SQL Server settings saved from the administration page; {} when there are none."""
+    if os.environ.get(SERVICE_VARIABLE) == "consultas":
+        return {}
+    path = saved_settings_file()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        log.warning("Ignoring %s, it cannot be read: %s", path, exc)
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: str(value) for key, value in data.items() if key in SQL_KEYS and isinstance(value, (str, int))}
+
+
+def save_settings(values: dict[str, str]) -> None:
+    """Write the saved settings (only SQL_KEYS), readable by the portal's user only."""
+    path = saved_settings_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps({k: v for k, v in values.items() if k in SQL_KEYS}, indent=2), encoding="utf-8")
+    try:
+        temporary.chmod(0o600)
+    except OSError:
+        pass
+    os.replace(temporary, path)
+
+
+def forget_settings() -> bool:
+    """Go back to .env: remove the saved settings. True if there were any."""
+    try:
+        saved_settings_file().unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def sql_environment(env=None) -> dict[str, str]:
+    """The environment with the settings saved from the portal on top: they win over .env."""
+    return {**(os.environ if env is None else env), **saved_settings()}
 
 
 def _odbc_value(value: str) -> str:
@@ -39,7 +99,9 @@ class Settings:
     query_timeout: int = 300
 
     @classmethod
-    def from_environment(cls, env=os.environ) -> "Settings":
+    def from_environment(cls, env=None) -> "Settings":
+        """From the environment (.env) and the settings saved from the portal, which win."""
+        env = sql_environment() if env is None else env
         auth = env.get("SQLSERVER_AUTH", "sql")
         if auth not in AUTH_MODES:
             raise RuntimeError(f"SQLSERVER_AUTH must be one of {', '.join(AUTH_MODES)}")

@@ -86,6 +86,22 @@ SQLSERVER_TRUST_CERTIFICATE=0
 
 Todas las variables: [Configuración](configuracion.md).
 
+### O desde el portal
+
+Un administrador de Sofibot puede poner estos mismos datos en **Administración → Conexión a SQL
+Server**, sin editar `.env` ni reiniciar:
+
+- cada campo indica de dónde sale su valor ahora: *.env*, *por defecto* o *guardado aquí*;
+- la contraseña nunca se muestra; dejando el campo vacío se mantiene la que haya;
+- **Probar y guardar** comprueba la conexión (mientras, la página muestra una rueda girando) y
+  solo guarda si funciona; **Guardar sin probar**, para dejarla lista antes de que haya red;
+- lo guardado **sustituye** a `.env` y queda en `ajustes/sqlserver.json` del servidor (fuera de
+  git, solo lo lee el portal). **Volver a usar solo .env** lo borra.
+
+Es la conexión del portal (informes, comprobación, contrato de esquema). El servicio de
+consultas sigue usando la suya, en `.env.consultas`. En Linux, la carpeta `ajustes/` debe ser
+del usuario del contenedor: `sudo chown -R 10001:10001 ajustes`.
+
 ## 4. Comprobar
 
 ```bash

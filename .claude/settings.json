@@ -20,6 +20,7 @@
       "Read(**/cuentas-locales.json)",
       "Read(**/cuentas-totp.json)",
       "Read(**/.copias/**)",
+      "Read(**/ajustes/**)",
       "Bash(sofibot build:*)",
       "Bash(sofibot check:*)",
       "Bash(sofibot local-account:*)",

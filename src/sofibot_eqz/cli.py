@@ -441,8 +441,13 @@ def catalog(_args) -> int:
 
 
 def serve_consultas(args) -> int:
+    import os
+
     import uvicorn
 
+    from .db import SERVICE_VARIABLE
+
+    os.environ[SERVICE_VARIABLE] = "consultas"  # its own login (.env.consultas), never the portal's saved one
     uvicorn.run("sofibot_eqz.consultas.server:app", host=args.host, port=args.port, access_log=False)
     return 0
 

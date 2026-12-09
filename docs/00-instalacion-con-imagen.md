@@ -165,9 +165,9 @@ Con el servicio de consultas, igual con `secretos-consultas.env.example` →
 
 ```bash
 sed -i '/^SOFIBOT_UID=/d;/^SOFIBOT_GID=/d' .env
-mkdir -p acceso consultas
-sudo chown -R 10001:10001 reports output acceso consultas
-sudo chmod 700 output acceso consultas
+mkdir -p acceso ajustes consultas
+sudo chown -R 10001:10001 reports output acceso ajustes consultas
+sudo chmod 700 output acceso ajustes consultas
 ```
 
 El contenedor usa su propio usuario (10001): los informes generados (`output/`), los usuarios

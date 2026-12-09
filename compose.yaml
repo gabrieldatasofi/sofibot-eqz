@@ -19,6 +19,8 @@ services:
       - ./reports:/app/reports
       - ./output:/app/output
       - ./acceso:/app/acceso      # usuarios.json y permisos.json: quién puede hacer qué
+      # Conexión a SQL Server guardada desde Administración (gana a .env). Solo el portal la monta.
+      - ./ajustes:/app/ajustes
     extra_hosts:
       # Permite usar SQLSERVER_HOST=host.docker.internal para un SQL Server instalado en el propio equipo.
       - "host.docker.internal:host-gateway"

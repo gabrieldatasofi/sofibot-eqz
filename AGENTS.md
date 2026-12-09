@@ -9,7 +9,8 @@ When a rule blocks an action, stop, say which rule blocks it (docs/06-seguridad.
 propose the safe alternative (a person running the step, or the Contoso example
 database). Do not look for workarounds.
 
-- Never read `.env`, `output/`, `*.xlsx`, `*.csv` or any built report.
+- Never read `.env`, `ajustes/` (SQL Server settings saved from the portal), `output/`, `*.xlsx`,
+  `*.csv` or any built report.
 - Never run `sofibot build`, `sofibot check`, `generate.py`, `sqlcmd` or ad-hoc SQL
   against a client database. Never ask for or use client credentials.
 - Never run `sofibot local-account` (it shows or asks for passwords and TOTP secrets: a

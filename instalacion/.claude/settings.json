@@ -13,6 +13,8 @@
       "Read(**/consultas/**)",
       "Read(**/acceso/**)",
       "Edit(**/acceso/**)",
+      "Read(**/ajustes/**)",
+      "Edit(**/ajustes/**)",
       "Read(**/reports/.admin/**)",
       "Read(**/caddy/certs/**)",
       "Read(**/*.xlsx)",

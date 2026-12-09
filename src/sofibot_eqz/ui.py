@@ -74,7 +74,7 @@ pre{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;
 code{background:#eef2f8;border-radius:4px;padding:1px 4px;font-size:90%}pre code{background:none;padding:0}
 .notice{background:#fff;border-left:4px solid var(--orange);padding:8px 12px}
 .ok{color:#2e7d4f;font-weight:500}.bad{color:#b3261e;font-weight:500}.warn{color:var(--orange);font-weight:500}
-.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:#eef2f8;margin-left:6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:#eef2f8;color:var(--blue);margin-left:6px}
 .tag.mine{background:var(--teal);color:#fff}.tag.total{background:#D16B1B;color:#fff}
 form.inline{display:inline;margin:0}.stack label{display:block;margin:8px 0}.stack input:not([type=radio]):not([type=checkbox]){display:block;max-width:360px;width:100%;margin-top:4px}
 .checks{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 4px 24px}.checks .check{margin:0}
@@ -87,9 +87,43 @@ label{display:block;font-size:14px}select,input[type=text],input[type=month],inp
 details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0}
 summary{cursor:pointer;font-weight:500}h4{font-size:14px;margin:14px 0 4px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.notice.ok-notice{border-left-color:#2e7d4f}.notice.bad-notice{border-left-color:#b3261e}
+.waiting{display:flex;align-items:center;gap:10px;margin:12px 0;padding:10px 14px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--cyan);border-radius:8px;font-weight:500}
+.spinner{flex:none;width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.5s}}
 """
+
+# Links and forms with data-wait: while the next page loads (a connection test can take seconds),
+# a spinning wheel and the text, and the buttons disabled so nobody clicks twice.
+WAIT_SCRIPT = """<script>
+(function () {
+  function wait(element, text) {
+    var box = document.createElement("p");
+    box.className = "waiting";
+    box.setAttribute("role", "status");
+    box.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+    box.appendChild(document.createTextNode(text));
+    var place = element.closest(".actions") || element;
+    place.insertAdjacentElement("afterend", box);
+    setTimeout(function () {  // after the browser has taken the form data, submitter included
+      var form = element.tagName === "FORM" ? element : null;
+      (form ? form.querySelectorAll("button") : [element]).forEach(function (b) {
+        b.disabled = true; b.setAttribute("aria-disabled", "true"); b.style.pointerEvents = "none";
+      });
+    }, 0);
+  }
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[data-wait]");
+    if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) wait(link, link.dataset.wait);
+  });
+  document.addEventListener("submit", function (event) {
+    var button = event.submitter, text = (button && button.dataset.wait) || event.target.dataset.wait;
+    if (text) wait(event.target, text);
+  });
+})();
+</script>"""
 
 SHELL = """<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · Sofibot</title><style>""" + STYLE + """</style></head>
 <body><header><a class="brand" href="/explore">Sofibot</a><nav>{nav}</nav><div class="account">{account}</div></header>
-<main>{body}</main></body></html>"""
+<main>{body}</main>""" + WAIT_SCRIPT + """</body></html>"""
