@@ -161,8 +161,19 @@ async def publish(slug: str, request: Request):
         result = drafts.publish(slug, actor=user.email, tables=tables,
                                 own_review=os.environ.get("SOFIBOT_REVIEW_OWN") == "1")
         log.info("Review: %s published by %s", slug, user.email)
-        return ("Publicado: ya está en el portal." if result["built"]
-                else "Publicado: aparecerá en el portal tras el siguiente build.")
+        if result["built"]:
+            return "Publicado: ya está en el portal."
+        if not projects.BUILD_LOCK.acquire(blocking=False):
+            return "Publicado. Se está generando otro informe: genéralo desde Informes en unos minutos."
+        try:
+            projects.build(slug)
+            log.info("Built %s (published by %s)", slug, user.email)
+            return "Publicado y generado: ya está en el portal."
+        except Exception:
+            log.exception("Build failed: %s (published by %s)", slug, user.email)  # details only in the log
+            return "Publicado, pero no se ha podido generar: un administrador puede ver el motivo en el log."
+        finally:
+            projects.BUILD_LOCK.release()
     return await act(slug, request, run)
 
 

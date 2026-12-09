@@ -16,11 +16,13 @@ import logging
 import os
 import re
 import secrets
+import time
 from urllib.parse import parse_qs
 import zipfile
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from . import access, auth, config, drafts, identity, projects, ui
 from .formatting import display_value
@@ -89,10 +91,18 @@ puedes ver y los que creas con tu asistente de IA, que nunca ve los datos.</p>
 
 # --- Reports (functionality 1) ------------------------------------------------------------
 
-def visible_reports(request: Request) -> list[dict]:
+def visible_reports(request: Request, reports: list[dict] | None = None) -> list[dict]:
     user = auth.current_user(request)
     permissions = access.load() if user is not None else None
-    return [report for report in projects.built() if access.visible(user, report["tables"], permissions)]
+    reports = projects.built() if reports is None else reports
+    return [report for report in reports if access.visible(user, report["tables"], permissions)]
+
+
+def build_button(request: Request, slug: str, label: str) -> str:
+    """Anyone who can see a report can build it again: it runs with the portal's read-only login."""
+    return (f'<form method="post" action="/informes/{escape(slug)}/generar" '
+            f'data-wait="Generando el informe… puede tardar unos minutos.">'
+            f'<input type="hidden" name="csrf" value="{escape(csrf_token(request))}"><button>{escape(label)}</button></form>')
 
 
 @router.get("/informes", response_class=HTMLResponse)
@@ -101,11 +111,18 @@ def reports_page(request: Request):
     who = ui.user(request)
     authors = {d["slug"]: {d.get("created_by"), d.get("submitted_by")} for d in drafts.list_drafts()}
     cards = []
+    ok, message = BUILD_RESULTS.get(request.query_params.get("resultado", ""), (False, ""))
+    for report in visible_reports(request, projects.pending()):
+        cards.append(f'<article class="card"><h3>{escape(report["name"])}<span class="tag">Pendiente de generar</span></h3>'
+                     f'<p>{escape(report["description"])}</p><p class="meta">Todavía no se ha generado.</p>'
+                     f'<div class="actions">{build_button(request, report["slug"], "Generar ahora")}</div></article>')
     for report in visible_reports(request):
         mine = who is not None and who.email in authors.get(report["slug"], set())
         links = [f'<a class="button primary" href="{escape(report["html"])}">Ver informe</a>'] if report["html"] else []
         links += [f'<a class="button" href="{escape(url)}" download>Excel · {escape(url.rsplit("/", 1)[-1])}</a>'
                   for url in report["excel"]]
+        if report["slug"] in projects.projects():
+            links.append(build_button(request, report["slug"], "Actualizar ahora"))
         built = datetime.fromtimestamp(report["built_at"]).strftime("%d/%m/%Y %H:%M")
         tag = '<span class="tag mine">Mío</span>' if mine else ""
         cards.append(f'<article class="card"><h3>{escape(report["name"])}{tag}</h3>'
@@ -117,8 +134,54 @@ def reports_page(request: Request):
         listing = "<p>Todavía no hay informes generados. Ver <code>docs/04-crear-informes.md</code>.</p>"
     else:
         listing = "<p>No tienes acceso a ningún informe. Si lo necesitas, pide acceso a un administrador de Sofibot.</p>"
-    body = f"<h1>Informes</h1><p class='meta'>Los informes publicados que puedes ver.</p>{listing}{create_section(who)}"
+    notice = (f'<p class="notice {"ok-notice" if ok else "bad-notice"}">{escape(message)}</p>' if message else "")
+    body = (f"<h1>Informes</h1><p class='meta'>Los informes publicados que puedes ver. Se actualizan cada día; "
+            f"con <b>Actualizar ahora</b> los generas al momento con los datos de este instante.</p>"
+            f"{notice}{listing}{create_section(who)}")
     return ui.page(request, "Informes", body, active="informes")
+
+
+# Fixed messages after "Generar/Actualizar ahora" (codes in the address, never free text).
+BUILD_RESULTS = {
+    "generado": (True, "Informe generado: ya puedes abrirlo."),
+    "ocupado": (False, "Se está generando otro informe: vuelve a intentarlo en unos minutos."),
+    "fallo": (False, "No se ha podido generar el informe. Un administrador puede ver el motivo en el log de Sofibot."),
+    "sin-acceso": (False, "No tienes acceso a ese informe."),
+}
+
+
+@router.post("/informes/{slug}/generar")
+async def build_report(slug: str, request: Request):
+    """Build one report now, for anyone whose permissions cover its tables (the same as seeing it)."""
+    fields = parse_qs((await request.body()).decode("utf-8", "replace"))
+    expected = request.session.get("csrf", "")
+    if not expected or not secrets.compare_digest((fields.get("csrf") or [""])[0], expected):
+        return RedirectResponse("/informes", 303)
+    project = projects.projects().get(slug)
+    try:
+        tables = projects.manifest(project).get("tables") or [] if project else None
+    except projects.ProjectError:
+        tables = None
+    if tables is None or not access.visible(auth.current_user(request), tables):
+        return RedirectResponse("/informes?resultado=sin-acceso", 303)
+    who = ui.user(request)
+
+    def run() -> str:
+        if not projects.BUILD_LOCK.acquire(blocking=False):
+            return "ocupado"
+        try:
+            started = time.monotonic()
+            projects.build(slug)
+            log.info("Built %s (portal, by %s) in %.1f s", slug, who.email if who else "-", time.monotonic() - started)
+            return "generado"
+        except Exception:
+            # Details stay in the server log: they can include values computed from real data.
+            log.exception("Build failed: %s (portal, by %s)", slug, who.email if who else "-")
+            return "fallo"
+        finally:
+            projects.BUILD_LOCK.release()
+
+    return RedirectResponse(f"/informes?resultado={await run_in_threadpool(run)}", 303)
 
 
 def create_section(who) -> str:

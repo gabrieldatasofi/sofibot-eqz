@@ -234,3 +234,43 @@ def test_a_role_change_applies_without_signing_in_again(admin, folders):
 
     grant("ana@empresa.test", ["Ventas"])
     assert admin.get("/admin").status_code == 403
+
+
+def test_anyone_who_can_see_a_report_can_build_it_from_the_portal(portal, folders, monkeypatch):
+    from sofibot_eqz import projects
+
+    for slug, table in (("ventas", "gold.ventas"), ("nuevo", "gold.ventas"), ("costes", "gold.costes")):
+        (folders / "reports" / slug).mkdir()
+        (folders / "reports" / slug / "report.json").write_text(json.dumps({"slug": slug, "name": slug.title(),
+                                                                           "tables": [table]}))
+        (folders / "reports" / slug / "generate.py").write_text("")
+    built = []
+
+    def fake_build(slug):
+        if slug == "roto":
+            raise RuntimeError("valor 123 de la base de datos")
+        built.append(slug)
+        (folders / "output" / slug).mkdir(exist_ok=True)
+        (folders / "output" / slug / "report.json").write_text(json.dumps({"slug": slug, "name": slug.title(),
+                                                                          "tables": ["gold.ventas"]}))
+
+    monkeypatch.setattr(projects, "build", fake_build)
+    sign_in(portal, monkeypatch, ["Ventas"])  # Ventas sees gold.ventas, not gold.costes
+    page = portal.get("/informes").text
+    assert "Pendiente de generar" in page and "Nuevo" in page and "Costes" not in page  # never built, not theirs
+    assert 'action="/informes/ventas/generar"' in page and "Actualizar ahora" in page
+    token = csrf(page)
+    assert portal.post("/informes/nuevo/generar", data={"csrf": "otro"}).headers["location"] == "/informes" and not built
+    done = portal.post("/informes/nuevo/generar", data={"csrf": token})
+    assert done.headers["location"] == "/informes?resultado=generado" and built == ["nuevo"]
+    assert "Informe generado" in portal.get(done.headers["location"]).text
+    refused = portal.post("/informes/costes/generar", data={"csrf": token})
+    assert refused.headers["location"] == "/informes?resultado=sin-acceso" and built == ["nuevo"]
+    (folders / "reports" / "roto").mkdir()
+    (folders / "reports" / "roto" / "report.json").write_text(json.dumps({"slug": "roto", "name": "Roto",
+                                                                        "tables": ["gold.ventas"]}))
+    (folders / "reports" / "roto" / "generate.py").write_text("")
+    failed = portal.post("/informes/roto/generar", data={"csrf": token})
+    assert failed.headers["location"] == "/informes?resultado=fallo"
+    assert "123" not in portal.get(failed.headers["location"]).text  # error details only in the server log
+    assert "Esto no es un mensaje" not in portal.get("/informes?resultado=Esto no es un mensaje").text

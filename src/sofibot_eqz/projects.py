@@ -142,6 +142,21 @@ def built_tables(slug: str) -> list[str]:
     return [table for table in tables if isinstance(table, str)] if isinstance(tables, list) else []
 
 
+def pending() -> list[dict]:
+    """Report projects in reports/ that have never been built (no folder in output/ yet)."""
+    reports = []
+    for slug, project in projects().items():
+        if (config.OUTPUT_DIR / slug).is_dir():
+            continue
+        try:
+            data = manifest(project)
+        except ProjectError:
+            continue
+        reports.append({"slug": slug, "name": data["name"], "description": data.get("description", ""),
+                        "tables": data.get("tables") or []})
+    return reports
+
+
 def built() -> list[dict]:
     """Reports in output/, newest first, with links to their HTML page and Excel files."""
     reports = []

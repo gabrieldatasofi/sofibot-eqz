@@ -85,7 +85,8 @@ Las personas con el rol `Sofibot.Revisor` ven el enlace **Revisión** en el port
    - **Generar vista previa**: ejecuta el borrador contra la base de datos, como un build,
      en una carpeta que solo ven los revisores. **Abrir vista previa** la muestra.
    - **Publicar**: copia el código a `reports/<informe>/` y, si hay vista previa, la pasa
-     al portal en ese momento. Sin vista previa, el informe aparece tras el siguiente build.
+     al portal en ese momento. Sin vista previa, se genera al publicarlo (o, si hay otro build en marcha,
+     con **Generar ahora** en Informes).
    - **Rechazar**, con un comentario que el autor ve en su asistente.
 
 Si el informe ya existía, su código anterior se guarda en

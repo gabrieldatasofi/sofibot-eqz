@@ -241,6 +241,15 @@ Las columnas pueden renombrarse en el propio SQL (`SUM(ventas_eur) AS Ventas`); 
 
 ## 6. Generar y publicar
 
+**Desde el portal**, en **Informes**: un informe nuevo aparece como *Pendiente de generar* con el
+botón **Generar ahora**, y los ya generados tienen **Actualizar ahora**. Puede pulsarlo cualquier
+persona que pueda ver el informe (sus permisos cubren todas sus tablas): se genera con el login de
+solo lectura del portal y lo ven igual todos los que tienen acceso. Se genera uno a la vez; si hay
+otro en marcha, el portal pide esperar. Si falla, el portal solo dice que ha fallado: el motivo
+queda en el log de Sofibot (`docker compose logs sofibot`), porque puede contener valores de los datos.
+
+**Desde el servidor**:
+
 ```bash
 docker compose run --rm sofibot sofibot build ventas-tiendas    # uno
 docker compose run --rm sofibot sofibot build --all             # todos
