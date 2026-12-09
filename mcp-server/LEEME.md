@@ -7,6 +7,7 @@ Dos conectores para usar Sofibot desde Claude (Claude Code, Claude Desktop) o Co
 | `sofibot_informes_mcp.py` | Crear informes (rol `Sofibot.Autor`) | Solo la estructura de tus tablas. Nunca datos |
 | `sofibot_consultas_mcp.py` | Consultar datos (rol `Sofibot.Consultas`) | Los datos que consultas, con tus permisos |
 | `sofibot_entra.py` | Inicio de sesión con tu cuenta de Microsoft, común a los dos | — |
+| `sofibot_portal_mcp.py` | Extensión de Claude Desktop: pasa las peticiones al `/mcp` del portal, con su inicio de sesión (**Autorizar**) | Solo la estructura de tus tablas. Nunca datos |
 
 ## Sin Python: `sofibot-mcp.exe`
 
@@ -15,6 +16,10 @@ extraer el zip y hacer doble clic en **sofibot-mcp.exe**. Configura solo Claude 
 Claude Code y Codex (`sofibot_instalar.py`), sin Python. Claude y Codex lo arrancan después
 como `sofibot-mcp.exe informes` y `sofibot-mcp.exe consultas`. Datasofi lo genera con
 `build-exe.ps1`. Estos ficheros son la alternativa en Python.
+
+Para Claude Desktop hay además una extensión (`sofibot-informes.mcpb`, en **Conectar tu IA**):
+el portal la genera con este mismo `sofibot-mcp.exe`, que Claude Desktop arranca como
+`sofibot-mcp.exe portal` con la dirección del portal (docs/10-api-informes.md).
 
 ## Instalación con Python (una vez)
 

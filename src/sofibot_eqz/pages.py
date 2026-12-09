@@ -29,7 +29,7 @@ from .identity import ROLE_AUTHOR, ROLE_QUERY, ROLE_REVIEWER
 log = logging.getLogger("sofibot")
 router = APIRouter()
 MCP_FILES = ["LEEME.md", "requirements.txt", "sofibot_entra.py", "sofibot_informes_mcp.py", "sofibot_consultas_mcp.py",
-             "codigo_del_programa.py", "sofibot_instalar.py", "build-exe.ps1"]
+             "codigo_del_programa.py", "sofibot_instalar.py", "sofibot_portal_mcp.py", "build-exe.ps1"]
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(T.*)?")
 STATUS = {"draft": "En edición", "submitted": "Enviado a revisión", "published": "Publicado", "rejected": "Rechazado"}
 
@@ -413,25 +413,54 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
                        os.environ.get("SOFIBOT_QUERY_PUBLIC_URL", "").strip().rstrip("/") or None))
     queries = settings["consultas"] and (who is None or ROLE_QUERY in who.roles)
     if direct:
+        from . import mcp_informes
+
+        url = mcp_informes.base_url(request) + mcp_informes.PATH
+        public = url.startswith("https://") and not any(host in url for host in ("//localhost", "//127.0.0.1"))
         how = {"Claude Code": "En la terminal o en VS Code. Se conecta directamente a Sofibot: no se instala nada.",
                "Codex": "El asistente de OpenAI. Se conecta directamente a Sofibot: no se instala nada.",
-               "Claude Desktop": "La aplicación de escritorio de Claude. Por ahora, con el conector de Sofibot "
-                                 "instalado en tu equipo."}
+               "Claude Desktop": "La aplicación de escritorio de Claude. Con la extensión de Sofibot, que se instala "
+                                 "con doble clic." if exe else "La aplicación de escritorio de Claude."}
         anchors = {"Claude Code": "claude-code", "Codex": "codex", "Claude Desktop": "claude-desktop"}
         cards = "".join(
             f'<article class="card"><h3>{escape(name)}</h3><p>{escape(how[name])}</p><div class="actions">'
             f'<a class="button primary" href="#{anchors[name]}">Ver los pasos</a>'
             f'<a class="button" href="{escape(link)}" target="_blank" rel="noopener">Instalarla</a></div></article>'
             for name, link, _ in AIS)
-        both = ("<b>Directa</b> (Claude Code y Codex): tu IA se conecta a la dirección de Sofibot y tú pulsas "
-                "<b>Autorizar</b>. <b>Con el conector instalado en tu equipo</b> (Claude Desktop"
-                + (", y para consultar datos desde cualquier IA" if queries else "") + "): un pequeño programa de "
-                "Sofibot en tu PC. Las dos funcionan a la vez y con tus mismos permisos; usa la que corresponda a tu IA. "
-                "Más adelante, Claude Desktop también se conectará directamente.")
-        steps = direct_section(request, who) + f"""<h2 id="claude-desktop">Claude Desktop{
-            " (y consultar datos)" if queries else ""}: conector instalado en tu equipo</h2>{installed}"""
+        desktop_ways = []
+        if exe:
+            desktop_ways.append(f"""<h3>Opción A · Extensión de Sofibot (recomendada)</h3>
+<p>Funciona aunque Sofibot solo se pueda abrir desde la red de la empresa.</p>
+<ol><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Descargar la extensión para Claude Desktop</a></li>
+<li>Haz <b>doble clic</b> en el fichero descargado (<code>sofibot-informes.mcpb</code>). Claude Desktop se abre y
+muestra la extensión: pulsa <b>Instalar</b>.</li>
+<li>Se abre el navegador en Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>. Ya está: no tendrás que repetirlo.</li></ol>
+<p class="meta">Si las herramientas de Sofibot no aparecen en Claude después de autorizar, cierra Claude Desktop
+y vuelve a abrirlo. La extensión guarda su acceso en <code>%USERPROFILE%\\.sofibot\\</code>, solo en este
+equipo: nunca contraseñas ni datos.</p>""")
+        if public:
+            desktop_ways.append(f"""<h3>Opción {"B" if exe else "A"} · Conector desde la propia aplicación</h3>
+<p>Solo si Sofibot está publicado en internet: Claude Desktop y claude.ai se conectan desde los servidores de
+Anthropic, no desde tu equipo.</p>
+<ol><li>En Claude, abre <b>Configuración → Conectores</b> y pulsa <b>Añadir conector personalizado</b>.</li>
+<li>Nombre: <code>Sofibot informes</code>. URL: <code>{escape(url)}</code>. Pulsa <b>Añadir</b> y después <b>Conectar</b>.</li>
+<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
+<p class="meta">Con un plan de empresa de Claude, un administrador puede añadir el conector una vez para todos.</p>""")
+        older = f"""<details><summary><b>{"Otra forma: " if desktop_ways else ""}el conector anterior de Sofibot{
+            " (también para consultar datos)" if queries else ""}</b></summary>{installed}</details>"""
+        desktop = "".join(desktop_ways) + older if desktop_ways else installed
+        both = ("<b>Claude Code y Codex</b> se conectan directamente a la dirección de Sofibot. <b>Claude Desktop</b>"
+                + (", con la extensión de Sofibot" if exe else "") + (", o como conector de la propia aplicación si "
+                   "Sofibot está publicado en internet" if public else "")
+                + (", o con el conector anterior de Sofibot" if not exe and not public else "") + ". "
+                "En todos los casos, la primera vez entras en Sofibot y pulsas <b>Autorizar</b>, y tu IA trabaja con "
+                "tus mismos permisos. El conector anterior de Sofibot sigue funcionando mientras tanto"
+                + (" y es el que permite consultar datos" if queries else "") + ": quien ya lo tiene no tiene que "
+                "cambiar nada.")
+        steps = direct_section(request, who) + f'<h2 id="claude-desktop">Claude Desktop</h2>{desktop}'
         intro = f"""<h2>¿Qué IA usas?</h2><div class="cards">{cards}</div>
-<div class="notice"><p><b>Hay dos formas de conectar, por ahora.</b></p><p>{both}</p></div>"""
+<div class="notice"><p><b>Cómo se conecta cada una</b></p><p>{both}</p></div>
+"""
     else:
         cards = "".join(f'<article class="card"><h3>{escape(name)}</h3><p>{escape(text)}</p>'
                         f'<div class="actions"><a class="button" href="{escape(link)}" target="_blank" rel="noopener">'
@@ -547,6 +576,31 @@ def download_connector():
                          "Conecta Claude o Codex con Sofibot. Más detalles en la página 'Conectar tu IA' de Sofibot.\r\n")
     return Response(buffer.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="sofibot-conectar.zip"'})
+
+
+@router.get("/descargas/sofibot-informes.mcpb")
+def download_extension(request: Request):
+    """Claude Desktop extension (MCP bundle: a zip with manifest.json): sofibot-mcp.exe in "portal" mode,
+    pointed at this portal's /mcp. Built here so it always carries this installation's address."""
+    from . import __version__, mcp_informes
+
+    path = exe_file()
+    if path is None or not direct_available(ui.user(request)):
+        return Response("Esta instalación no incluye la extensión para Claude Desktop.", status_code=404)
+    manifest = {
+        "manifest_version": "0.3", "name": "sofibot-informes", "display_name": "Sofibot informes",
+        "version": __version__, "author": {"name": "Datasofi"},
+        "description": "Crea informes de Sofibot con Claude, con tus permisos y sin que Claude vea los datos.",
+        "server": {"type": "binary", "entry_point": "server/sofibot-mcp.exe",
+                   "mcp_config": {"command": "${__dirname}/server/sofibot-mcp.exe", "args": ["portal"],
+                                  "env": {"SOFIBOT_URL": mcp_informes.base_url(request)}}},
+        "compatibility": {"platforms": ["win32"]}}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
+        archive.write(path, "server/sofibot-mcp.exe")
+    return Response(buffer.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="sofibot-informes.mcpb"'})
 
 
 @router.get("/descargas/sofibot-mcp.zip")

@@ -3,6 +3,7 @@
     sofibot-mcp.exe              (double click) connect Claude and Codex automatically (sofibot_instalar.py)
     sofibot-mcp.exe informes     functionality 1, writing reports (sofibot_informes_mcp.py)
     sofibot-mcp.exe consultas    functionality 2, data queries (sofibot_consultas_mcp.py)
+    sofibot-mcp.exe portal       Claude Desktop extension: the portal's /mcp with its sign-in (sofibot_portal_mcp.py)
 
 Claude and Codex start it with "informes" or "consultas". Same code and settings as the Python
 scripts (environment variables of sofibot_entra.py). Built with build-exe.ps1.
@@ -16,6 +17,10 @@ def main() -> int:
         import sofibot_informes_mcp as server
     elif which == "consultas":
         import sofibot_consultas_mcp as server
+    elif which == "portal":
+        import sofibot_portal_mcp
+
+        return sofibot_portal_mcp.main()
     elif which == "instalar":
         import sofibot_instalar
 
@@ -30,7 +35,7 @@ def main() -> int:
         print("sofibot-mcp.exe: OK")
         return 0
     else:
-        print("Uso: sofibot-mcp.exe [instalar | informes | consultas]", file=sys.stderr)
+        print("Uso: sofibot-mcp.exe [instalar | informes | consultas | portal]", file=sys.stderr)
         return 2
     server.mcp.run(transport="stdio")
     return 0

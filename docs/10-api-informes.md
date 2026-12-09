@@ -123,7 +123,22 @@ que copiar:
      `.claude/settings.json`: al abrir Claude Code allí por primera vez basta con confiar en la
      carpeta (Claude Code no acepta la aprobación de un repositorio en el que aún no se confía);
    - **Codex**: `codex mcp add sofibot-informes --url http://localhost:8080/mcp` y
-     `codex mcp login sofibot-informes`.
+     `codex mcp login sofibot-informes`;
+   - **Claude Desktop**, dos opciones:
+     - **extensión de Sofibot** (recomendada): en **Conectar tu IA**, *Descargar la extensión para
+       Claude Desktop* (`sofibot-informes.mcpb`), doble clic e *Instalar*. Es `sofibot-mcp.exe` en
+       modo `portal` (`mcp-server/sofibot_portal_mcp.py`): corre en el equipo de la persona, así que
+       llega al portal aunque solo se abra desde la red de la empresa, y pasa las peticiones de Claude
+       a `/mcp`. Guarda su acceso en `%USERPROFILE%\.sofibot\` (nunca contraseñas ni datos) y lo
+       renueva solo. El portal genera el fichero con su propia dirección; necesita
+       `mcp-server/dist/sofibot-mcp.exe` en la imagen (`mcp-server/build-exe.ps1`);
+     - **conector de la propia aplicación** (Claude Desktop y claude.ai, *Configuración →
+       Conectores → Añadir conector personalizado*, con la dirección `https://<portal>/mcp`): solo
+       si el portal está publicado en internet por HTTPS, porque Anthropic se conecta desde sus
+       servidores. Con un plan de empresa, un administrador lo añade una vez para todos.
+
+   El conector anterior (`sofibot-mcp.exe informes|consultas`, abajo) sigue funcionando a la vez: quien ya lo
+   tiene no cambia nada, y es el que permite consultar datos.
 2. La primera vez, la IA abre el navegador en Sofibot (en Claude Code, con `/mcp`). La persona
    entra con su cuenta local o de Microsoft, ve qué pide la IA y pulsa **Autorizar**.
 3. Desde entonces la IA trabaja con los roles y las tablas de esa persona. La página **Conectar tu
