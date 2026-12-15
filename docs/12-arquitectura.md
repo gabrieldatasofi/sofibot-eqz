@@ -120,7 +120,7 @@ persona (`mcp-server/`), para Claude Desktop y para las consultas:
 
 | Conector | Herramientas | Devuelve datos |
 |---|---|---|
-| `sofibot_informes_mcp.py` | `describe_schema`, `list_reports`, `list_drafts`, `create_draft`, `read_file`, `write_file`, `check_draft`, `submit_draft`, `draft_status`, `delete_draft` | No |
+| `sofibot_informes_mcp.py` | `describe_schema` (con la cuenta que usa la IA), `list_reports`, `list_drafts`, `create_draft`, `read_file`, `write_file`, `check_draft`, `submit_draft`, `draft_status`, `delete_draft` | No |
 | `sofibot_consultas_mcp.py` | `describe_catalog`, `run_query`, `record_outcome` | Sí, con los permisos del usuario |
 
 Los dos inician sesión con la cuenta de Microsoft del usuario (`sofibot_entra.py`) y

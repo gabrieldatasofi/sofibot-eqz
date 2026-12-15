@@ -29,8 +29,10 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 import functools
 from html import escape
+import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -265,7 +267,7 @@ def login(request: Request, next: str | None = None, error: str = ""):
     body = LOGIN.format(ways=ways_html(active), viz=" ".join(active),
         microsoft=(f'<a class="ms" href="/auth/microsoft?next={escape(quote(safe_next(next)))}">Iniciar sesión con Microsoft</a>'
                    '<p class="or">o con una cuenta local de Sofibot</p>') if entra else "",
-        error=f'<p class="error" role="alert">{escape(message)}</p>' if message else "",
+        error=error_html(message, *{"1": ("usuario", "contrasena"), "4": ("contrasena",)}.get(error, ())),
         warning=(PLAIN_HTTP if plain_http_from_network(request) else "") + (
             '<p class="note"><b>¿Primera vez?</b> Todavía no hay ningún administrador: '
             '<a class="other" href="/auth/inicio">crear el administrador</a>.</p>' if setup else ""),
@@ -396,7 +398,7 @@ def totp_form(request: Request, error: str = ""):
                "2": "Demasiados intentos fallidos. Espera unos minutos y vuelve a intentarlo.",
                "3": "El formulario ha caducado: vuelve a intentarlo."}.get(error, "")
     body = CODE.format(user=escape(pending[0]), csrf=escape(token),
-                       error=f'<p class="error" role="alert">{escape(message)}</p>' if message else "")
+                       error=error_html(message, *(["codigo"] if error == "1" else [])))
     return HTMLResponse(PAGE.format(title="Código de verificación", message="", action=body).replace("<p></p>", ""),
                         401 if error == "1" else 429 if error == "2" else 200)
 
@@ -510,11 +512,60 @@ def plain_http_from_network(request: Request) -> bool:
     return scheme != "https" and host not in LOCAL_HOSTS and not host.endswith(".localhost")
 
 
-LOGIN = """<form method="post" action="/auth/local" class="login" data-viz="{viz}">{warning}{microsoft}{error}
+# What happened after sending a form is written next to its button. This puts back what the person had
+# typed (data-typed, never passwords), marks the fields with the mistake (data-wrong: "name", or
+# "name=value" for one checkbox) and, on a long page, scrolls there.
+SHOW_RESULT = """<script>window.addEventListener("load", function () {
+  var e = document.getElementById("resultado"), form = e && e.closest("form");
+  if (!e) return;
+  var typed = JSON.parse(e.dataset.typed || "null"), wrong = JSON.parse(e.dataset.wrong || "[]"), first = null;
+  var fields = form ? [].slice.call(form.elements).filter(function (f) { return f.name && f.tagName !== "BUTTON"; }) : [];
+  var sent = function (f) { return (typed[f.name] || [""]); };
+  if (typed && fields.every(function (f) {  // the same rows as when it was sent
+    return f.type !== "hidden" || f.name === "csrf" || sent(f)[0] === f.value; })) {
+    fields.forEach(function (f) {
+      if (f.type === "checkbox" || f.type === "radio") f.checked = sent(f).indexOf(f.value) >= 0;
+      else if (f.type !== "hidden" && f.type !== "password") f.value = sent(f)[0];
+    });
+    form.dispatchEvent(new Event("change"));
+  }
+  fields.forEach(function (f) {
+    if (f.type === "hidden" || (wrong.indexOf(f.name) < 0 && wrong.indexOf(f.name + "=" + f.value) < 0)) return;
+    var clear = function () { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); };
+    f.setAttribute("aria-invalid", "true");
+    f.setAttribute("aria-describedby", "resultado");
+    f.addEventListener("input", clear);
+    for (var d = f.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    first = first || f;
+  });
+  if (first) first.focus({preventScroll: true});
+  var r = e.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > window.innerHeight - 60) e.scrollIntoView({block: "center"});
+});</script>"""
+WRONG_CSS = """
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--danger)!important;box-shadow:0 0 0 1px var(--danger)}
+input[aria-invalid=true]:is([type=checkbox],[type=radio]){outline:2px solid var(--danger);outline-offset:2px;box-shadow:none}
+input[aria-invalid=true]:focus-visible,select[aria-invalid=true]:focus-visible{outline-color:var(--danger)}
+"""
+
+
+def result_data(wrong=(), typed: dict[str, list[str]] | None = None) -> str:
+    kept = None if typed is None else {k: v for k, v in typed.items() if k != "csrf" and not re.search("PASSWORD|SECRET|contrasena|repetir", k)}
+    return (f' data-wrong="{escape(json.dumps(list(wrong)))}"' if wrong else "") + (
+        f' data-typed="{escape(json.dumps(kept))}"' if kept is not None else "")
+
+
+def error_html(message: str, *wrong: str) -> str:
+    """The error of a sign-in form, for just above its button; wrong: names of the fields to mark."""
+    return (f'<p class="error" id="resultado" role="alert"{result_data(wrong)}>{escape(message)}</p>{SHOW_RESULT}'
+            if message else "")
+
+
+LOGIN = """<form method="post" action="/auth/local" class="login" data-viz="{viz}">{warning}{microsoft}
 <input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="next" value="{next}">
 <label>Usuario<input name="usuario" autocomplete="username" required autofocus></label>
 <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>
-<button>Entrar</button>{ways}</form>"""
+{error}<button>Entrar</button>{ways}</form>"""
 
 
 def pending_activation(request: Request) -> tuple[str, dict, str, str] | None:
@@ -558,7 +609,8 @@ def activation_form(request: Request, error: str = ""):
     key = " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))
     body = ACTIVATE.format(user=escape(name), csrf=escape(token), qr=qr_svg(identity.totp_uri(name, secret)),
                            key=key, minimum=identity.MIN_PASSWORD,
-                           error=f'<p class="error" role="alert">{escape(message)}</p>' if message else "")
+                           error=error_html(message, *{"1": ["codigo"], "5": ["contrasena"], "6": ["repetir"],
+                                                       "7": ["contrasena"]}.get(error, [])))
     response = HTMLResponse(PAGE.format(title="Activa tu cuenta", message="", action=body).replace("<p></p>", ""),
                             400 if error in ("1", "5", "6", "7") else 429 if error == "2" else 200)
     response.headers["Cache-Control"] = "no-store"
@@ -608,7 +660,7 @@ async def activate(request: Request):
     return signed_in(request, accounts[name], name, address, next_path)
 
 
-ACTIVATE = """<form method="post" action="/auth/activar" class="login" data-viz="totp">{error}
+ACTIVATE = """<form method="post" action="/auth/activar" class="login" data-viz="totp">
 <p>Es la primera vez que entras como <b>{user}</b>. Para activar tu cuenta:</p>
 <input type="hidden" name="csrf" value="{csrf}">
 <h2>1. Tu contraseña</h2><p class="note">La temporal deja de valer. {minimum} caracteres o más: guárdala en tu gestor de
@@ -658,15 +710,15 @@ Authenticator: <i>Agregar cuenta → Otra cuenta</i>). Solo tú lo ves.</p><div 
 <h2>3. Comprueba</h2>
 <label>Código de 6 dígitos que muestra ahora la aplicación<input name="codigo" inputmode="numeric"
 autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required></label>
-<button>Activar y entrar</button> <a class="other" href="/auth/login">Cancelar</a></form>"""
+{error}<button>Activar y entrar</button> <a class="other" href="/auth/login">Cancelar</a></form>"""
 
 
-CODE = """<form method="post" action="/auth/codigo" class="login" data-viz="totp">{error}
+CODE = """<form method="post" action="/auth/codigo" class="login" data-viz="totp">
 <p>Escribe el código de 6 dígitos que muestra la aplicación de autenticación para <b>{user}</b>.</p>
 <input type="hidden" name="csrf" value="{csrf}">
 <label>Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}"
 maxlength="7" required autofocus></label>
-<button>Verificar</button> <a class="other" href="/auth/login">Volver</a></form>"""
+{error}<button>Verificar</button> <a class="other" href="/auth/login">Volver</a></form>"""
 
 
 def unavailable() -> HTMLResponse:
@@ -680,7 +732,7 @@ def page(title: str, message: str, link: tuple[str, str] | None = None, status: 
     return HTMLResponse(PAGE.format(title=escape(title), message=escape(message), action=action), status)
 
 
-AUTH_CSS = visual.PALETTE + """
+AUTH_CSS = visual.PALETTE + WRONG_CSS + """
 body{margin:0;min-height:100vh;color:var(--text);font:16px/1.6 Roboto,"Segoe UI",Arial,sans-serif;background:#fff;
 display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-template-rows:auto 1fr}
 header{grid-column:1/3;display:flex;align-items:center;gap:10px;min-height:60px;padding:0 clamp(16px,3vw,48px);font-size:18px;font-weight:700;color:#fff;background:var(--title)}

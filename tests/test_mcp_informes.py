@@ -114,6 +114,11 @@ def test_full_flow_then_tools_work_and_never_return_data(client):
     assert not {"run_query", "build", "preview"} & names
     schema = rpc(client, access_token, "tools/call", {"name": "describe_schema", "arguments": {}}, 3).json()["result"]
     assert not schema.get("isError") and "gold.ventas" in json.dumps(schema)
+    # The assistant knows the account it acts as, to tell the person before sending a report.
+    account = rpc(client, access_token, "tools/call", {"name": "connected_account", "arguments": {}}, 6).json()["result"]
+    who = json.loads(account["content"][0]["text"])["connected_as"]
+    assert who["account"] and who["type"] == "cuenta local de Sofibot" and "Crear informes" in who["can"]
+    assert json.loads(schema["content"][0]["text"])["connected_as"] == who
     created = rpc(client, access_token, "tools/call", {"name": "create_draft", "arguments": {
         "slug": "ventas-mcp", "name": "Ventas MCP", "table": "gold.ventas"}}, 4).json()["result"]
     assert not created.get("isError"), created

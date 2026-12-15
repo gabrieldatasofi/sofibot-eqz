@@ -76,7 +76,9 @@ INSTRUCTIONS = (
     "You write Sofibot reports without ever seeing data: never put in the code values, names or figures seen in a "
     "query or elsewhere; everything is computed by the report's SQL. Start with describe_schema and follow its "
     "report_guide. Create a draft, write generate.py and report.json from the schema, run check_draft until it passes "
-    "(static check: no code runs), then submit_draft when the user asks. A reviewer previews, publishes and builds "
+    "(static check: no code runs), then submit_draft when the user asks. Everything is done as one Sofibot account, the "
+    "one the user authorized: connected_account says which. Before submit_draft, tell the user the account it will be "
+    "sent as ('Lo envío a Revisión como Ana'); if it is not the one they want, they must reconnect. A reviewer previews, publishes and builds "
     "every report. Never try to read data by other means.")
 
 
@@ -390,11 +392,18 @@ def tables(who: Identity):
 
 
 @server.tool(annotations=READ)
+def connected_account() -> dict:
+    """The Sofibot account this connection acts as (the one the user authorized): name, type and permissions.
+    Reports are sent to review in its name. To use another, the user reconnects Sofibot signed in with it."""
+    return caller().connected_as()
+
+
+@server.tool(annotations=READ)
 def describe_schema() -> dict:
     """Sofibot informes (the user must have chosen it): Gold tables and views of the user's tables
     (columns, types, descriptions) plus report_guide, the steps and API for writing a report. No data."""
     who = caller()
-    return run(drafts.describe_schema, tables(who))
+    return {**who.connected_as(), **run(drafts.describe_schema, tables(who))}
 
 
 @server.tool(annotations=READ)
@@ -453,7 +462,8 @@ def check_draft(slug: str) -> dict:
 def submit_draft(slug: str) -> dict:
     """Check, then send the draft to a reviewer, who previews and publishes it. Only when the user asks for it."""
     who = caller()
-    return run(drafts.submit_draft, slug, actor=who.email, tables=tables(who), action="submit", who=who)
+    return {**run(drafts.submit_draft, slug, actor=who.email, tables=tables(who), action="submit", who=who),
+            **who.connected_as()}
 
 
 @server.tool(annotations=READ)

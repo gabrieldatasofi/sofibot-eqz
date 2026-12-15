@@ -23,7 +23,8 @@ mcp = FastMCP("Sofibot informes", instructions=(
     "figures seen in a query or elsewhere; everything is computed by the report's SQL. "
     "Start with describe_schema and follow its "
     "report_guide. Create a draft, write generate.py and report.json from the schema, run check_draft "
-    "until it passes (static check: no code runs), then submit_draft when the user asks. A reviewer "
+    "until it passes (static check: no code runs), then submit_draft when the user asks. Before that, tell the user the "
+    "Sofibot account it will be sent as (connected_as, in describe_schema). A reviewer "
     "previews, publishes and builds every report. Never try to read data by other means."
 ))
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)

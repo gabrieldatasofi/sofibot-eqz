@@ -186,13 +186,15 @@ def test_admin_edits_permissions(admin, folders):
     assert admin.post("/admin/permisos", data=data).status_code == 303
     assert list((folders / "acceso" / ".copias").glob("permisos-*.json"))       # previous file kept
     bad = admin.post("/admin/permisos", data={**data, "role1": "Con espacios"})
-    assert "No se ha guardado" in admin.get(bad.headers["location"]).text
+    page = bad.text  # next to the button, not at the top; the field is marked and nothing typed is lost
+    assert bad.status_code == 400 and 'data-wrong="[&quot;role1&quot;]"' in page and "&quot;role1&quot;: [&quot;Con espacios&quot;]" in page
+    assert page.index("<table") < page.index('id="resultado"') < page.index("No se ha guardado") < page.index("Guardar permisos</button>")
     assert admin.post("/admin/permisos", data={**data, "csrf": "forged"}).status_code == 403
     deleted = admin.post("/admin/permisos", data={**data, "delete1": "1"})
     assert deleted.status_code == 303
     assert list(json.loads((folders / "acceso" / "permisos.json").read_text())["roles"]) == ["Ventas"]
     function_role = admin.post("/admin/permisos", data={**data, "role1": identity.ROLE_AUTHOR})
-    assert "permiso de funcionalidad" in admin.get(function_role.headers["location"]).text
+    assert "permiso de funcionalidad" in function_role.text
 
 
 def test_admin_documentation(admin):
@@ -214,7 +216,7 @@ def test_admin_edits_users(admin, folders):
                                   "luis@empresa.test": [identity.ROLE_QUERY, "Ventas"]}}
     assert "luis@empresa.test" in admin.get("/admin/usuarios").text and "ventas" in admin.get("/admin/usuarios").text
     bad = admin.post("/admin/usuarios", data={**data, "email1": "no es un correo"})
-    assert "Correo no válido" in admin.get(bad.headers["location"]).text
+    assert "Correo no válido" in bad.text and 'data-wrong="[&quot;email1&quot;]"' in bad.text
     assert admin.post("/admin/usuarios", data={**data, "csrf": "forged"}).status_code == 403
     deleted = admin.post("/admin/usuarios", data={**data, "delete1": "1"})
     assert deleted.status_code == 303 and list(json.loads((folders / "acceso" / "usuarios.json").read_text())["usuarios"]) == ["ana@empresa.test"]
@@ -225,7 +227,8 @@ def test_admin_cannot_remove_their_own_admin_role(admin, folders):
     form = admin.get("/admin/usuarios")
     for data in ({"email0": "ana@empresa.test", "roles0": ["Ventas"]}, {"email0": "ana@empresa.test", "delete0": "1"}):
         response = admin.post("/admin/usuarios", data={"csrf": csrf(form.text), "count": "1", **data})
-        assert "No puedes quitarte" in admin.get(response.headers["location"]).text
+        assert "No puedes quitarte" in response.text
+        assert ("delete0" if "delete0" in data else f"roles0={identity.ROLE_ADMIN}") in response.text.split("data-wrong=")[1][:60]
     assert admin.get("/admin").status_code == 200
 
 
@@ -312,3 +315,11 @@ def test_profile_shows_the_person_both_kinds_of_permission(portal, monkeypatch):
     assert '<b>Ventas</b><span class="tables"><span class="tag">ventas</span>' in page and "costes" not in page
     access.save_users({"ana@empresa.test": [identity.ROLE_AUTHOR]})
     assert "No puedes leer ninguna tabla" in portal.get("/perfil").text
+
+
+def test_the_kept_form_never_includes_passwords_or_the_token():
+    from sofibot_eqz import auth
+
+    data = auth.result_data(["usuario"], {"csrf": ["tok-1"], "usuario": ["<ana>"], "contrasena": ["clave-1"],
+                                          "SQLSERVER_PASSWORD": ["clave-2"], "ENTRA_CLIENT_SECRET": ["clave-3"]})
+    assert "&lt;ana&gt;" in data and "tok-1" not in data and "clave" not in data

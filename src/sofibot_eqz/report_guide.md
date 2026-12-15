@@ -30,7 +30,8 @@ Keep this guide in sync with docs/04-crear-informes.md and the `nuevo-informe` s
 5. **Check**: `check_draft` until it passes. It is static (syntax, report.json, tables
    against the contract and the author's tables): it runs no code, so write the queries
    carefully.
-6. **Submit** with `submit_draft` only when the user asks. A reviewer reads the code,
+6. **Submit** with `submit_draft` only when the user asks. First tell them which Sofibot account it
+   will be sent as (`connected_as`, in the answer of `describe_schema`). A reviewer reads the code,
    builds a preview and publishes it, or rejects it with a comment. `draft_status` shows
    the status, who did what and, if rejected, the comment. If the preview fails, ask for
    the error **without data values** (Python traceback, SQL Server error number) and fix

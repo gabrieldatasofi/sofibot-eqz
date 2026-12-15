@@ -62,6 +62,16 @@ class Identity:
     def has(self, role: str) -> bool:
         return not self.per_user or role in self.roles
 
+    def connected_as(self) -> dict:
+        """For the person's own AI assistant: which account it acts as and what that account may do."""
+        if not self.per_user:
+            return {}
+        reading = ["todas las tablas"] if "*" in self.roles else sorted(r for r in self.roles if r not in FUNCTION_ROLES)
+        return {"connected_as": {"name": self.name or self.email, "account": self.email,
+                                 "type": "cuenta local de Sofibot" if self.via == "local" else "cuenta de Microsoft",
+                                 "can": [FUNCTION_NAMES[r] for r in FUNCTION_ROLES if r in self.roles],
+                                 "table_permissions": reading}}
+
     def tables(self, permissions: dict[str, set[str]]) -> set[str] | None:
         """Gold tables this user may touch (lower case); None = every table (shared token, CLI)."""
         from .access import ALL, granted

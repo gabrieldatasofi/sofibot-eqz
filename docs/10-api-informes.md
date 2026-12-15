@@ -113,6 +113,14 @@ persona, operación, informe, detalle): crear, escribir, enviar, vista previa, p
 rechazar y borrar. El historial de un borrador se ve en `/revision/<informe>` y en
 `GET /api/code/drafts/<slug>`. El log del portal también lo anota (`Report code API: ...`).
 
+## Con qué cuenta actúa la IA
+
+Con la que pulsó **Autorizar** al conectarla: los informes se envían a su nombre y solo usa sus tablas. La
+IA lo sabe (herramienta `connected_account`: nombre, cuenta, tipo y permisos) y lo dice antes de enviar a
+revisión; también se le puede preguntar *"¿con qué cuenta de Sofibot estás conectado?"*. Ese nombre y esa
+cuenta (el correo, si es de Microsoft) llegan al proveedor de la IA. Para cambiar de cuenta, se entra en
+Sofibot con la otra, en el navegador que abre la IA, y se vuelve a conectar.
+
 ## Conectar el asistente de IA: el portal es el servidor MCP (recomendado)
 
 El portal sirve las herramientas MCP en **`<dirección del portal>/mcp`** (por ejemplo
@@ -122,7 +130,7 @@ el código del proyecto abre su IA en esa carpeta, donde la conexión ya está c
 
 1. Se añade la dirección a la IA:
    - **Claude Code**: `claude mcp add --transport http --scope user sofibot-informes http://localhost:8080/mcp`
-     (con `--scope user` vale en cualquier carpeta).
+     (con `--scope user` vale en cualquier carpeta) y `claude mcp login sofibot-informes`.
      En la carpeta del repositorio de Sofibot ya viene en `.mcp.json` y aprobado en
      `.claude/settings.json`: al abrir Claude Code allí por primera vez basta con confiar en la
      carpeta (Claude Code no acepta la aprobación de un repositorio en el que aún no se confía);
@@ -145,7 +153,7 @@ el código del proyecto abre su IA en esa carpeta, donde la conexión ya está c
 
    El conector anterior (`sofibot-mcp.exe informes|consultas`, abajo) sigue funcionando a la vez: quien ya lo
    tiene no cambia nada, y es el que permite consultar datos.
-2. La primera vez, la IA abre el navegador en Sofibot (en Claude Code, con `/mcp`). La persona
+2. La primera vez, la IA abre el navegador en Sofibot (en Claude Code, con `claude mcp login sofibot-informes` o `/mcp`). La persona
    entra con su cuenta local o de Microsoft, ve qué pide la IA y pulsa **Autorizar**.
 3. Desde entonces la IA trabaja con los roles y las tablas de esa persona. La página **Conectar tu
    IA** del portal muestra la dirección y los comandos exactos.

@@ -436,6 +436,20 @@ ADVANCED = ("SQLSERVER_ENCRYPT", "SQLSERVER_TRUST_CERTIFICATE", "SQLSERVER_QUERY
 WAIT = "Comprobando la conexión con SQL Server… puede tardar unos segundos."
 
 
+# Each problem starts with the name of its field: which one to mark in red.
+PROBLEM_FIELDS = {"Servidor": "SQLSERVER_HOST", "Puerto": "SQLSERVER_PORT", "Base de datos": "SQLSERVER_DATABASE",
+                  "Autenticación": "SQLSERVER_AUTH", "Usuario": "SQLSERVER_USER", "Contraseña": "SQLSERVER_PASSWORD",
+                  "Esquema Gold": "SQLSERVER_GOLD_SCHEMA", "Cifrado": "SQLSERVER_ENCRYPT",
+                  "Tiempo máximo por consulta": "SQLSERVER_QUERY_TIMEOUT",
+                  "Id. de directorio (inquilino)": "ENTRA_TENANT_ID", "Id. de aplicación (cliente)": "ENTRA_CLIENT_ID",
+                  "Secreto de cliente": "ENTRA_CLIENT_SECRET", "Dirección del portal": "SOFIBOT_PUBLIC_URL",
+                  "Correo": "correo"}
+
+
+def wrong_fields(problems: list[str]) -> list[str]:
+    return [PROBLEM_FIELDS[name] for name in (p.split(":", 1)[0] for p in problems) if name in PROBLEM_FIELDS]
+
+
 def sql_form_values(fields: dict[str, list[str]]) -> tuple[dict[str, str], list[str]]:
     """The settings posted by the form, checked. An empty password keeps the current one."""
     from .db import AUTH_MODES, ENCRYPT_MODES, sql_environment
@@ -473,7 +487,7 @@ def sql_form_values(fields: dict[str, list[str]]) -> tuple[dict[str, str], list[
 
 
 def sql_page(request: Request, values: dict[str, str] | None = None, message: str = "", result: str = "",
-             status: int = 200) -> HTMLResponse:
+             wrong=(), status: int = 200) -> HTMLResponse:
     """The form. Never shows the password, only whether there is one and where each value comes from."""
     from .db import saved_settings
 
@@ -522,13 +536,12 @@ def sql_page(request: Request, values: dict[str, str] | None = None, message: st
     changed = any(shown[key] != DEFAULTS[key] for key in ADVANCED)
     body = f"""{ui.head("Conexión a SQL Server", "De aquí lee Sofibot las tablas Gold para generar los informes.", "database",
              "sql-off" if settings_check.sql_missing() else "sql")}
-{ui.notice(message) if message else ""}{result}
 <form method="post" action="/admin/sqlserver" class="stack panel" data-wait="{WAIT}">
 <input type="hidden" name="csrf" value="{token}">
 <div class="fields">{"".join(inputs)}</div>
 {ui.fold("Opciones avanzadas: cifrado, certificado y tiempo máximo", f'<div class="fields">{"".join(advanced)}</div>',
          name="gear", open=changed)}
-<div class="actions"><button class="primary" name="accion" value="probar">Probar y guardar</button>
+{ui.outcome(message, result, wrong)}<div class="actions"><button class="primary" name="accion" value="probar">Probar y guardar</button>
 <button name="accion" value="guardar" data-wait="Guardando…">Guardar sin probar</button>
 <a class="button" href="/admin#sql">Volver</a></div></form>
 {ui.fold("Dónde se guarda y qué sustituye", """<ul><li>«Probar y guardar» solo guarda si la conexión funciona.</li>
@@ -567,7 +580,8 @@ async def save_sql_settings(request: Request):
         return RedirectResponse(f"/admin/sqlserver?mensaje={quote('Se usa de nuevo la conexión de .env.')}", 303)
     values, problems = sql_form_values(fields)
     if problems:
-        return sql_page(request, values, result="".join(ui.notice(p) for p in problems), status=400)
+        return sql_page(request, values, message="No se ha guardado. " + " ".join(problems),
+                        wrong=wrong_fields(problems), status=400)
     saved = saved_settings()
     new = {**saved, **values}  # an empty password keeps the saved one, or the one in .env
     result = ""
@@ -730,7 +744,7 @@ def entra_current() -> dict[str, str]:
 
 
 def entra_page(request: Request, values: dict[str, str] | None = None, message: str = "", result: str = "",
-               status: int = 200) -> HTMLResponse:
+               wrong=(), status: int = 200) -> HTMLResponse:
     """The form and the steps in Microsoft's portal. Never shows the client secret."""
     saved = portal_settings.saved()
     current = entra_current()
@@ -766,7 +780,7 @@ def entra_page(request: Request, values: dict[str, str] | None = None, message: 
         plain_http = ui.notice("Microsoft solo acepta direcciones https:// (o http://localhost en este mismo equipo). "
                                "Para entrar desde otros equipos, el portal necesita HTTPS (docs/08-acceso-https.md).")
     body = f"""{ui.head("Microsoft Entra ID", "Cada persona entra en Sofibot con su cuenta de Microsoft de la empresa.", "microsoft", "entra")}
-{ui.notice(message) if message else ""}{result}{status_html}
+{status_html}
 <h2><span class="num">1</span>Registrar Sofibot en Microsoft</h2>
 <details{"" if ready else " open"}><summary>Cómo hacerlo, una sola vez (unos 5 minutos)</summary>
 <ol>
@@ -797,7 +811,7 @@ que pueda registrar aplicaciones y ve a <b>Aplicaciones → Registros de aplicac
 <input type="text" name="SOFIBOT_PUBLIC_URL" value="{escape(shown["SOFIBOT_PUBLIC_URL"])}" autocomplete="off">
 <span class="meta">La que se escribe en el navegador para abrir Sofibot. La URI de redirección es esta dirección +
 /auth/callback.</span></label></div>
-<div class="actions"><button class="primary" name="accion" value="probar">Comprobar y guardar</button>
+{ui.outcome(message, result, wrong)}<div class="actions"><button class="primary" name="accion" value="probar">Comprobar y guardar</button>
 <button name="accion" value="guardar" data-wait="Guardando…">Guardar sin comprobar</button>
 <a class="button" href="/admin">Volver</a></div></form>
 {ui.fold("Qué se comprueba y dónde se guarda", """<p>«Comprobar y guardar» pregunta a Microsoft si el directorio, la aplicación y el
@@ -856,7 +870,8 @@ async def save_entra_settings(request: Request):
     values, problems = entra_form_values(fields)
     shown = {k: v for k, v in values.items() if k != "ENTRA_CLIENT_SECRET"}
     if problems:
-        return entra_page(request, shown, result="".join(ui.notice(p) for p in problems), status=400)
+        return entra_page(request, shown, message="No se ha guardado. " + " ".join(problems),
+                        wrong=wrong_fields(problems), status=400)
     if action == "probar":
         ok, problem = await run_in_threadpool(entra_check, values)
         if not ok:
@@ -920,6 +935,10 @@ def current_permissions() -> dict[str, list[str]]:
 
 @router.get("/permisos", response_class=HTMLResponse)
 def permissions_page(request: Request, mensaje: str = ""):
+    return permissions_form(request, mensaje)
+
+
+def permissions_form(request: Request, mensaje: str = "", wrong=(), typed=None, status: int = 200):
     try:
         administrator(request)
     except HTTPException as exc:
@@ -947,7 +966,6 @@ def permissions_page(request: Request, mensaje: str = ""):
         rows.append(f"<tr><td>{name}</td>{cells}<td class='meta'>{escape(', '.join(seen)) or '—'}</td></tr>")
     legacy = access.permissions_file() == access.legacy_permissions_file()
     body = f"""{ui.head("Permisos de lectura de tablas", "Crea permisos como Ventas o Dirección y marca qué tablas Gold puede leer cada uno.", "lock", "permisos")}
-{ui.notice(mensaje) if mensaje else ""}
 {"" if tables else ui.empty("table", "Todavía no hay tablas que repartir", "Primero conecta SQL Server y lee las tablas Gold.",
                             '<a class="button primary" href="/admin">Ir a Primeros pasos</a>')}
 {ui.fold("Cómo funcionan", f"""<ul><li>Cada fila es un permiso y las tablas que deja leer. Se da a cada persona en
@@ -961,9 +979,9 @@ Usuarios: esos permisos no dan acceso a ninguna tabla.</li></ul>""")}
 <form method="post" action="/admin/permisos"><input type="hidden" name="csrf" value="{escape(csrf_token(request))}">
 <div class="scroll"><table><tr><th>Permiso</th><th>Todas (*)</th>{head}<th>Informes que ve</th></tr>{"".join(rows)}</table></div>
 <input type="hidden" name="count" value="{len(roles) + 1}">
-<div class="actions"><button class="primary">Guardar permisos</button>
+{ui.outcome(mensaje, wrong=wrong, typed=typed)}<div class="actions"><button class="primary">Guardar permisos</button>
 <a class="button" href="/admin">Volver</a></div></form>"""
-    return admin_page(request, "Lectura de tablas", body, "permisos")
+    return admin_page(request, "Lectura de tablas", body, "permisos", status)
 
 
 @router.post("/permisos")
@@ -975,28 +993,31 @@ async def save_permissions(request: Request):
         return refused(request, exc)
     schema = contract() or {}
     known = {t.casefold() for t in schema.get("tables", {})} | {access.ALL}
-    roles, problems = {}, []
+    roles, problems, wrong = {}, [], []
     for index in range(int((fields.get("count") or ["0"])[0] or 0)):
         role = (fields.get(f"role{index}") or [""])[0].strip()
         if not role or (fields.get(f"delete{index}") or [""])[0] == "1":
             continue
         if not ROLE_NAME.fullmatch(role):
             problems.append(f"Nombre no válido: {role} (letras sin acentos, números, '.', '_' o '-', sin espacios)")
+            wrong.append(f"role{index}")
             continue
         if role in FUNCTION_ROLES:
             problems.append(f"{role} es un permiso de funcionalidad: no lleva tablas")
+            wrong.append(f"role{index}")
             continue
         chosen = sorted(set(fields.get(f"tables{index}", [])))
         if unknown := [t for t in chosen if schema and t not in known]:
             problems.append(f"{role}: tablas desconocidas {', '.join(unknown)}")
+            wrong += [f"tables{index}={t}" for t in unknown]
             continue
         roles[role] = [access.ALL] if access.ALL in chosen else chosen
     if problems:
-        return RedirectResponse(f"/admin/permisos?mensaje={quote('No se ha guardado. ' + '; '.join(problems))}", 303)
+        return permissions_form(request, "No se ha guardado. " + "; ".join(problems), wrong, fields, 400)
     try:
         access.save_permissions(roles)
     except (OSError, access.PermissionsError) as exc:
-        return RedirectResponse(f"/admin/permisos?mensaje={quote(f'No se ha guardado: {exc}')}", 303)
+        return permissions_form(request, f"No se ha guardado: {exc}", typed=fields, status=500)
     record(who.email, "permisos", json.dumps(roles, ensure_ascii=False))
     return RedirectResponse(f"/admin/permisos?mensaje={quote('Permisos guardados.')}", 303)
 
@@ -1015,6 +1036,10 @@ def current_users() -> tuple[dict[str, tuple[str, ...]], str]:
 
 @router.get("/usuarios", response_class=HTMLResponse)
 def users_page(request: Request, mensaje: str = ""):
+    return users_form(request, mensaje)
+
+
+def users_form(request: Request, mensaje: str = "", wrong=(), typed=None, status: int = 200):
     try:
         administrator(request)
     except HTTPException as exc:
@@ -1077,7 +1102,7 @@ sin depender de Lectura de tablas (docs/09-inicio-sesion-entra.md, cuentas de ac
         'de esta lista aún no pueden entrar con su cuenta de Microsoft (la página de inicio de sesión no muestra el '
         'botón). <a href="/admin/entra">Configurar Entra ID</a></p>')
     body = f"""{ui.head("Usuarios", "Añade a cada persona por su <b>correo de Microsoft</b> y marca qué puede hacer y qué tablas ve.", "users", "usuarios")}
-{ui.notice(mensaje) if mensaje else ""}{ui.notice(problem) if problem else ""}{entra_off}
+{ui.notice(problem) if problem else ""}{entra_off}
 <div class="roles">{legend}</div>
 {ui.fold("Cómo funciona el acceso", """<ul><li>Microsoft Entra ID solo dice quién es cada persona. Lo que puede hacer se decide aquí.</li>
 <li>Para crear, revisar o consultar hacen falta los dos: el permiso de funcionalidad y al menos uno de lectura.</li>
@@ -1087,9 +1112,9 @@ sin depender de Lectura de tablas (docs/09-inicio-sesion-entra.md, cuentas de ac
 <form method="post" action="/admin/usuarios"><input type="hidden" name="csrf" value="{escape(csrf_token(request))}">
 <div class="scroll"><table class="grants">{head}{"".join(rows)}</table></div>
 <input type="hidden" name="count" value="{len(users) + 1}">
-<div class="actions"><button class="primary">Guardar usuarios</button>
+{ui.outcome(mensaje, wrong=wrong, typed=typed)}<div class="actions"><button class="primary">Guardar usuarios</button>
 <a class="button" href="/admin">Volver</a></div></form>{local_html}"""
-    return admin_page(request, "Usuarios", body, "usuarios")
+    return admin_page(request, "Usuarios", body, "usuarios", status)
 
 
 @router.post("/usuarios")
@@ -1099,27 +1124,32 @@ async def save_users(request: Request):
         fields = await posted(request)
     except HTTPException as exc:
         return refused(request, exc)
-    users, problems = {}, []
+    users, problems, wrong, rows = {}, [], [], {}
     for index in range(int((fields.get("count") or ["0"])[0] or 0)):
         email = (fields.get(f"email{index}") or [""])[0].strip().casefold()
+        rows[email] = index
         if not email or (fields.get(f"delete{index}") or [""])[0] == "1":
             continue
         if not access.EMAIL.fullmatch(email):
             problems.append(f"Correo no válido: {email}")
+            wrong.append(f"email{index}")
             continue
         roles = sorted(set(fields.get(f"roles{index}", [])))
         if bad := [r for r in roles if not ROLE_NAME.fullmatch(r)]:
             problems.append(f"{email}: permisos no válidos {', '.join(bad)}")
+            wrong += [f"roles{index}={r}" for r in bad]
             continue
         users[email] = roles
     if who.via == "entra" and ROLE_ADMIN not in users.get(who.email.casefold(), []):
         problems.append(f"No puedes quitarte a ti mismo el rol {ROLE_ADMIN}: que lo haga otro administrador")
+        mine = rows.get(who.email.casefold())
+        wrong.append(f"delete{mine}" if (fields.get(f"delete{mine}") or [""])[0] == "1" else f"roles{mine}={ROLE_ADMIN}")
     if problems:
-        return RedirectResponse(f"/admin/usuarios?mensaje={quote('No se ha guardado. ' + '; '.join(problems))}", 303)
+        return users_form(request, "No se ha guardado. " + "; ".join(problems), wrong, fields, 400)
     try:
         access.save_users(users)
     except (OSError, access.PermissionsError) as exc:
-        return RedirectResponse(f"/admin/usuarios?mensaje={quote(f'No se ha guardado: {exc}')}", 303)
+        return users_form(request, f"No se ha guardado: {exc}", typed=fields, status=500)
     record(who.email, "usuarios", json.dumps(users, ensure_ascii=False))
     return RedirectResponse(f"/admin/usuarios?mensaje={quote('Usuarios guardados.')}", 303)
 
@@ -1165,11 +1195,16 @@ def account_state(account: dict) -> str:
 
 @router.get("/cuentas", response_class=HTMLResponse)
 def accounts_page(request: Request, mensaje: str = ""):
+    return accounts_form(request, mensaje)
+
+
+def accounts_form(request: Request, mensaje: str = "", wrong=(), typed=None, status: int = 200):
     try:
         who = administrator(request)
     except HTTPException as exc:
         return refused(request, exc)
     web = accounts_web()
+    creating = web and mensaje.startswith("No se ha creado")  # next to the button that was pressed
     accounts, problems = all_local_accounts()
     try:
         enabled = access.enabled_kinds()
@@ -1218,7 +1253,7 @@ def accounts_page(request: Request, mensaje: str = ""):
 <label><input type="radio" name="acceso" value="total"> <b>Acceso total</b>: puede hacerlo todo y ve todas las
 tablas Gold, sean cuales sean</label>
 </fieldset>
-<div class="actions"><button class="primary">Crear cuenta</button></div></form>
+{ui.outcome(mensaje, wrong=wrong, typed=typed) if creating else ""}<div class="actions"><button class="primary">Crear cuenta</button></div></form>
 <script>(function () {{  // say it here, before sending: the server refuses it too
   var form = document.querySelector('form[action="/admin/cuentas/nueva"]'), roles = [].slice.call(form.querySelectorAll('[name="roles"]'));
   function check() {{
@@ -1235,8 +1270,8 @@ tablas Gold, sean cuales sean</label>
 <code>sofibot local-account</code>; para crear cuentas con TOTP desde aquí, quita <code>SOFIBOT_LOCAL_ACCOUNTS_WEB</code>
 de <code>.env</code> (docs/09-inicio-sesion-entra.md).</p>"""
     body = f"""{ui.head("Cuentas locales", "Entran con usuario y contraseña, sin Microsoft. Sirven de acceso de emergencia.", "user", "cuentas")}
-{ui.notice(mensaje) if mensaje else ""}{"".join(ui.notice(p) for p in problems)}
-{table}
+{"".join(ui.notice(p) for p in problems)}
+{table}{"" if creating else ui.outcome(mensaje)}
 {ui.fold("Tipos de cuenta y acceso total", f"""<ul><li><b>TOTP</b>: piden además el código de una aplicación del móvil.</li>
 <li><b>Solo contraseña</b>: se gestionan únicamente en el servidor (<code>sofibot local-account</code>).</li>
 <li><span class="tag total">acceso total</span> puede hacerlo todo y ve todas las tablas Gold, sean cuales sean, sin depender de
@@ -1244,7 +1279,7 @@ Lectura de tablas.</li>
 <li>Tipos que pueden entrar ahora (SOFIBOT_LOCAL_ACCOUNTS): {escape(", ".join(enabled) or "ninguno")}.</li></ul>""")}
 {create}
 <div class="actions"><a class="button" href="/admin">Volver</a></div>"""
-    return admin_page(request, "Cuentas locales", body, "cuentas")
+    return admin_page(request, "Cuentas locales", body, "cuentas", status)
 
 
 def web_administrator(request: Request) -> identity.Identity:
@@ -1278,19 +1313,20 @@ async def new_account(request: Request):
         return refused(request, exc)
     field = lambda name: (fields.get(name) or [""])[0].strip()  # noqa: E731
     name = field("usuario").casefold()
+    failed = lambda message, *wrong: accounts_form(request, f"No se ha creado: {message}", wrong, fields, 400)  # noqa: E731
     if not access.USERNAME.fullmatch(name):
-        return back_to_accounts("No se ha creado: el usuario lleva minúsculas, números, '.', '_' o '-', sin '@'.")
+        return failed("el usuario lleva minúsculas, números, '.', '_' o '-', sin '@'.", "usuario")
     accounts, problems = all_local_accounts()
     if problems:
-        return back_to_accounts("No se ha creado: " + "; ".join(problems))
+        return failed("; ".join(problems))
     if name in accounts:
-        return back_to_accounts(f"No se ha creado: ya existe la cuenta {name}.")
+        return failed(f"ya existe la cuenta {name}.", "usuario")
     if field("acceso") == "total":
         roles = [*FUNCTION_ROLES, access.ALL]
     else:
         roles = sorted(set(fields.get("roles", [])))
         if not roles or any(not ROLE_NAME.fullmatch(r) for r in roles):
-            return back_to_accounts("No se ha creado: elige acceso total o al menos un permiso válido.")
+            return failed("elige acceso total o al menos un permiso válido.", "roles")
     password = secrets.token_urlsafe(18)
     until = access.activation_deadline()
     totp_accounts = {n: dict(a) for n, a in access.read_totp_accounts().items()}
@@ -1300,7 +1336,7 @@ async def new_account(request: Request):
     try:
         access.save_totp_accounts(totp_accounts)
     except (OSError, access.PermissionsError) as exc:
-        return back_to_accounts(f"No se ha creado: {exc}")
+        return failed(str(exc))
     record(who.email, "cuenta local TOTP nueva", f"{name}: {', '.join(roles)}; pendiente de activar")
     return temporary_password_page(request, "Cuenta creada", name, password, until)
 

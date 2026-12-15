@@ -90,6 +90,18 @@ def notice(text: str) -> str:
     return f'<p class="notice">{escape(text)}</p>'
 
 
+def outcome(message: str = "", html: str = "", wrong=(), typed: dict[str, list[str]] | None = None) -> str:
+    """What happened after sending a form, for just above its buttons (the page scrolls there).
+    wrong: the fields to mark in red; typed: the posted fields, to put them back in the form."""
+    if not message and not html:
+        return ""
+    if message:
+        bad = message.startswith("No ") or " no es " in message
+        html += (f'<p class="notice {"bad-notice" if bad else "ok-notice"}" role="{"alert" if bad else "status"}">'
+                 f'{escape(message)}</p>')
+    return f'<div id="resultado"{auth.result_data(wrong, typed)}>{html}</div>{auth.SHOW_RESULT}'
+
+
 # --- Pieces shared by every page: an icon, one line and the long explanation folded -------
 
 ICONS = {  # 24x24 line icons (drawn for Sofibot)
@@ -157,7 +169,7 @@ def empty(name: str, title: str, text: str, action: str = "") -> str:
             f'{f"""<div class="actions">{action}</div>""" if action else ""}</div>')
 
 
-STYLE = visual.PALETTE + """
+STYLE = visual.PALETTE + auth.WRONG_CSS + """
 body{margin:0;min-height:100vh;color:var(--text);font:15px/1.6 Roboto,"Segoe UI",Arial,sans-serif;background:var(--bg)}
 a{color:var(--link)}
 header{position:sticky;top:0;z-index:5;background:var(--title);padding:0 clamp(16px,3vw,48px);display:flex;flex-wrap:wrap;gap:0 20px;align-items:center;min-height:60px}

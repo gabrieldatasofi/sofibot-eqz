@@ -664,8 +664,8 @@ WHO_FOR = f"""<div class="split even"><section class="panel">{ui.icon("user")}<h
 <b>Revisión</b> antes de publicarse, igual que los demás.</p>
 <details><summary>¿Y si quiero usar la conexión con Sofibot?</summary><p>Ya viene configurada en el proyecto, para un Sofibot
 abierto en <code>http://localhost:8080</code>. Solo falta iniciar sesión:</p>
-<ul><li><b>Claude Code:</b> si al abrir la carpeta lo pregunta, pulsa <b>Trust workspace</b>. Después escribe <code>/mcp</code>, elige
-<b>sofibot-informes</b> y pulsa <b>Authenticate</b>.</li>
+<ul><li><b>Claude Code:</b> si al abrir la carpeta lo pregunta, pulsa <b>Trust workspace</b>. Después ejecuta
+<code>claude mcp login sofibot-informes</code> en una terminal, en esa carpeta.</li>
 <li><b>Codex:</b> ejecuta <code>codex mcp login sofibot-informes</code> en esa carpeta.</li></ul>
 <p class="meta">Así el informe queda registrado a tu nombre.</p></details></section></div>
 """
@@ -686,8 +686,11 @@ def direct_section(request: Request, who) -> str:
     url = escape(mcp_informes.base_url(request) + mcp_informes.PATH)
     code = f"""<ol class="guide"><li><b>Añade Sofibot a Claude Code</b>, una sola vez: copia esto en PowerShell y pulsa Enter.
 <pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre></li>
-<li>En Claude Code, escribe <code>/mcp</code>, elige <b>sofibot-informes</b> y pulsa <b>Authenticate</b>.</li>
-<li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>. No tendrás que repetirlo.</li></ol>
+<li>Inicia sesión, también en PowerShell: <pre><code>claude mcp login sofibot-informes</code></pre></li>
+<li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>. No tendrás que repetirlo. Después abre
+una conversación nueva.</li></ol>
+<p class="meta">También puedes escribir <code>/mcp</code> dentro de Claude Code. En la aplicación de escritorio, ese botón solo
+funciona si la dirección de Sofibot empieza por https://: si no, dice «must be https» y hay que usar el comando.</p>
 """
     codex = f"""<ol class="guide"><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
 <pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>

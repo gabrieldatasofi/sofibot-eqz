@@ -347,7 +347,7 @@ def test_reset_gives_a_new_temporary_password_and_ends_sessions(web):
 def test_portal_never_touches_password_accounts_or_duplicates(web):
     token = admin_form(web)
     response = web.post("/admin/cuentas/nueva", data={"csrf": token, "usuario": "sofibot.admin", "acceso": "total"})
-    assert response.status_code == 303 and "ya%20existe" in response.headers["location"]
+    assert response.status_code == 400 and "ya existe" in response.text and "&quot;usuario&quot;]" in response.text
     for path in ("/admin/cuentas/restablecer", "/admin/cuentas/borrar"):
         web.post(path, data={"csrf": token, "usuario": "sofibot.admin", "confirmo": "1"})
     assert "sofibot.admin" in access.read_local_accounts()

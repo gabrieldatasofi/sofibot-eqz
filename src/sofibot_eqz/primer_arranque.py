@@ -154,6 +154,7 @@ ERRORS = {"1": "El código no es correcto. Cópialo del registro del servidor (v
           "9": "Código del móvil incorrecto. Escribe el que muestra ahora la aplicación.",
           "10": "Correo: escribe tu dirección de Microsoft de la empresa (nombre@empresa.com).",
           "11": "Ya hay una cuenta local con ese usuario, del otro tipo: elige otro nombre."}
+WRONG = {"1": "codigo", "4": "usuario", "5": "contrasena", "6": "repetir", "9": "codigo", "10": "correo", "11": "usuario"}
 
 # Where the code is: two places side by side, the same in the welcome page and in the forms.
 CODE_PLACES = ("""<div class="places"><div><b>Docker Desktop</b><span>Containers → sofibot → Logs</span></div>
@@ -174,7 +175,7 @@ CHOOSE = """<div class="login welcome">{pending}
 </div>
 <p class="note center">Más adelante podrás añadir las otras formas de entrar, para ti y para los demás.</p></div>"""
 
-HEAD = """<form method="post" action="/auth/inicio" class="login" data-viz="{via}">{error}
+HEAD = """<form method="post" action="/auth/inicio" class="login" data-viz="{via}">
 <input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="via" value="{via}">
 <a class="back" href="/auth/inicio">← Elegir otra forma de entrar</a>
 <h2><span class="num">1</span>Código de configuración inicial</h2>
@@ -188,7 +189,7 @@ LOCAL = """<h2><span class="num">2</span>Tu cuenta de administrador</h2>
 <div class="pair"><label>Contraseña (mínimo {minimum})<input name="contrasena" type="password" autocomplete="new-password" minlength="{minimum}" required></label>
 <label>Repítela<input name="repetir" type="password" autocomplete="new-password" minlength="{minimum}" required></label></div>
 <p class="note">Es una cuenta local con acceso total: guarda la contraseña en tu gestor de contraseñas.</p>
-<button>{button}</button></form>"""
+{error}<button>{button}</button></form>"""
 
 ENTRA = """<h2><span class="num">2</span>Registrar Sofibot en Microsoft</h2>
 <details open><summary>Cómo hacerlo, en 4 pasos</summary><ol class="note">
@@ -212,9 +213,9 @@ con una cuenta que pueda registrar aplicaciones: <b>Aplicaciones → Registros d
 <label>Tu correo de Microsoft<input name="correo" type="email" value="{email}" autocomplete="email" required></label>
 <p class="note">Esta persona será administradora de Sofibot. Al pulsar el botón, Sofibot comprueba los datos con
 Microsoft (unos segundos) y te lleva a iniciar sesión.</p>
-<button>Comprobar y entrar con Microsoft</button></form>"""
+{error}<button>Comprobar y entrar con Microsoft</button></form>"""
 
-MOBILE = """<form method="post" action="/auth/inicio/movil" class="login" data-viz="totp">{error}
+MOBILE = """<form method="post" action="/auth/inicio/movil" class="login" data-viz="totp">
 <input type="hidden" name="csrf" value="{csrf}">
 <p>Último paso para <b>{user}</b>: el código del móvil.</p>
 <h2><span class="num">3</span>Escanea el código QR</h2><p class="note">Con una aplicación de autenticación. En Microsoft
@@ -224,7 +225,7 @@ Authenticator: <i>Agregar cuenta → Otra cuenta</i>. Solo tú lo ves.</p><div c
 <h2><span class="num">4</span>Comprueba</h2>
 <label>Código de 6 dígitos que muestra ahora la aplicación<input name="codigo" inputmode="numeric"
 autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required autofocus></label>
-<button>Crear el administrador y entrar</button> <a class="other" href="/auth/inicio">Volver a empezar</a></form>"""
+{error}<button>Crear el administrador y entrar</button> <a class="other" href="/auth/inicio">Volver a empezar</a></form>"""
 
 
 def _csrf(request: Request) -> str:
@@ -241,13 +242,10 @@ def _respond(request: Request, body: str, status: int = 200) -> HTMLResponse:
     return response
 
 
-def _error_html(message: str) -> str:
-    return f'<p class="error" role="alert">{escape(message)}</p>' if message else ""
-
-
-def form(request: Request, via: str, message: str = "", values: dict | None = None, status: int = 200) -> HTMLResponse:
+def form(request: Request, via: str, message: str = "", values: dict | None = None, status: int = 200,
+         wrong=()) -> HTMLResponse:
     values = values or {}
-    head = HEAD.format(error=_error_html(message), csrf=escape(_csrf(request)), via=via,
+    head = HEAD.format(csrf=escape(_csrf(request)), via=via,
                        open=" open" if message == ERRORS["1"] else "")
     if via == "entra":
         public = (values.get("SOFIBOT_PUBLIC_URL") or os.environ.get("SOFIBOT_PUBLIC_URL", "").strip()
@@ -255,11 +253,11 @@ def form(request: Request, via: str, message: str = "", values: dict | None = No
         plain_http = "" if public.startswith(("https://", "http://localhost")) else (
             '<p class="error">Microsoft solo acepta direcciones https:// (o http://localhost en este mismo equipo). '
             'Para entrar desde otros equipos, el portal necesita HTTPS (docs/08-acceso-https.md).</p>')
-        body = ENTRA.format(redirect=escape(public.rstrip("/") + "/auth/callback"), plain_http=plain_http,
+        body = ENTRA.format(error=auth.error_html(message, *wrong), redirect=escape(public.rstrip("/") + "/auth/callback"), plain_http=plain_http,
                             tenant=escape(values.get("ENTRA_TENANT_ID", "")), client=escape(values.get("ENTRA_CLIENT_ID", "")),
                             public=escape(public), email=escape(values.get("correo", "")))
     else:
-        body = LOCAL.format(user=escape(values.get("usuario", "admin")[:64]), name=escape(values.get("nombre", "")[:100]),
+        body = LOCAL.format(error=auth.error_html(message, *wrong), user=escape(values.get("usuario", "admin")[:64]), name=escape(values.get("nombre", "")[:100]),
                             minimum=identity.MIN_PASSWORD,
                             button="Seguir: el código del móvil" if via == "totp" else "Crear el administrador y entrar")
     return _respond(request, head + body, status)
@@ -278,7 +276,7 @@ def setup_form(request: Request, via: str = "", error: str = "", usuario: str = 
                          "el portal puede escribir en ella (en Linux: sudo chown -R 10001:10001 acceso).", status=500)
     if via in WAYS:
         return form(request, via, ERRORS.get(error, ""), {"usuario": usuario, "nombre": nombre},
-                    400 if error else 200)
+                    400 if error else 200, [WRONG[error]] if error in WRONG else [])
     pending = entra_pending()
     notice = (f'<p class="note"><b>Microsoft Entra ID ya está configurado</b> para <b>{escape(pending)}</b>, que todavía '
               f'no ha entrado.</p><a href="/auth/microsoft?next=/admin">Iniciar sesión con Microsoft</a>'
@@ -358,7 +356,7 @@ def _create(kind: str, name: str, full_name: str, hashed: str, secret: str | Non
 
 
 async def _entra(request: Request, fields: dict, address: str):
-    from .admin import entra_check, entra_form_values
+    from .admin import entra_check, entra_form_values, wrong_fields
 
     shown = {k: (fields.get(k) or [""])[0].strip() for k in (*portal_settings.ENTRA_KEYS, "correo")}
     shown.pop("ENTRA_CLIENT_SECRET")
@@ -367,7 +365,7 @@ async def _entra(request: Request, fields: dict, address: str):
     if not access.EMAIL.fullmatch(email):
         problems.append(ERRORS["10"])
     if problems:
-        return form(request, "entra", " ".join(problems), shown, 400)
+        return form(request, "entra", " ".join(problems), shown, 400, wrong_fields(problems))
     ok, problem = await run_in_threadpool(entra_check, values)
     if not ok:
         return form(request, "entra", f"Microsoft no acepta estos datos. {problem} Vuelve a escribir el secreto.",
@@ -403,7 +401,7 @@ def mobile_form(request: Request, error: str = ""):
         return RedirectResponse("/auth/inicio", 302)
     name, _, _, secret = found
     key = " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))
-    body = MOBILE.format(error=_error_html(ERRORS.get(error, "")), csrf=escape(_csrf(request)), user=escape(name),
+    body = MOBILE.format(error=auth.error_html(ERRORS.get(error, ""), *([WRONG[error]] if error in WRONG else [])), csrf=escape(_csrf(request)), user=escape(name),
                          qr=auth.qr_svg(identity.totp_uri(name, secret)), key=key)
     return _respond(request, body, 400 if error else 200)
 
