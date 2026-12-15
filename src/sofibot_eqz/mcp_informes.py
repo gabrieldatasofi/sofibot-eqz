@@ -12,7 +12,7 @@ Authorization follows the MCP specification (OAuth 2.1, with the MCP SDK's handl
   built from the address the client used, so the portal works under any name or port;
 - clients register themselves (/oauth/register), but only with redirect addresses on the same
   computer (http://localhost, 127.0.0.1, [::1]), Claude's own address (CLAUDE_CALLBACK, for its
-  Connectors) or listed in SOFIBOT_MCP_REDIRECT_URIS: a link cannot send a person's authorization code to someone else's server;
+  Connectors), ChatGPT's (CHATGPT_CALLBACK, for its plugins) or listed in SOFIBOT_MCP_REDIRECT_URIS: a link cannot send a person's authorization code to someone else's server;
 - /oauth/authorize (PKCE S256 required) sends the person to /oauth/autorizar, a portal page behind
   the normal sign-in, which shows who asks for what; /oauth/token gives the tokens;
 - access (1 hour) and refresh (SOFIBOT_LOCAL_TOKEN_DAYS) tokens are signed by Sofibot
@@ -65,6 +65,9 @@ MAX_CLIENTS, MAX_PENDING = 500, 1000
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 # Claude's Connectors (claude.ai and Claude Desktop) receive every authorization at this one address.
 CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback"
+# ChatGPT's plugins (chatgpt.com and its desktop app): one address, or one per plugin with its own id
+# (developers.openai.com/apps-sdk/build/auth).
+CHATGPT_CALLBACK = re.compile(r"https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]{1,128})")
 HOST = re.compile(r"[A-Za-z0-9.\-]+(:\d{1,5})?|\[[0-9A-Fa-f:.]+\](:\d{1,5})?")
 
 INSTRUCTIONS = (
@@ -162,7 +165,8 @@ def _this_computer(uri: str) -> bool:
 
 def _allowed_redirect(uri: str) -> bool:
     extra = [u.strip() for u in os.environ.get("SOFIBOT_MCP_REDIRECT_URIS", "").split(",") if u.strip()]
-    return uri == CLAUDE_CALLBACK or uri in extra or _this_computer(uri)
+    return (uri == CLAUDE_CALLBACK or CHATGPT_CALLBACK.fullmatch(uri) is not None or uri in extra
+            or _this_computer(uri))
 
 
 class Provider:
@@ -202,9 +206,11 @@ class Provider:
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         uris = [str(uri) for uri in client_info.redirect_uris or []]
         if not uris or not all(_allowed_redirect(uri) for uri in uris):
+            log.warning("MCP client refused: %r asks to return to %s", (client_info.client_name or "?")[:80],
+                        ", ".join(sorted({repr((urlparse(uri).hostname or "?")[:80]) for uri in uris})) or "no address")
             raise RegistrationError("invalid_redirect_uri",
-                                    "Sofibot only sends authorizations to this computer (http://localhost or 127.0.0.1) "
-                                    "or to Claude's connectors")
+                                    "Sofibot only sends authorizations to this computer (http://localhost or 127.0.0.1), "
+                                    "to Claude's connectors or to ChatGPT's plugins")
         with self.lock:
             clients = self._loaded()
             clients[client_info.client_id] = client_info.model_dump(mode="json", exclude_none=True)

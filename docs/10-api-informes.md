@@ -129,7 +129,7 @@ que copiar. La página **Conectar tu IA** pregunta primero quién eres y separa 
 
 | Quién | Qué hace |
 |---|---|
-| Quien crea informes con su IA | Abre su caso: Claude de la empresa, Claude personal, Claude con descarga o la aplicación de Codex |
+| Quien crea informes con su IA | Abre su caso: Claude de la empresa, Claude personal, Claude con descarga, ChatGPT o la aplicación de Codex |
 | Quien administra Claude en la empresa | Añade Sofibot a Claude una vez para todos (solo si el portal tiene dirección `https://`) |
 | Desarrollador | Abre su IA en la carpeta del proyecto, donde la conexión ya está configurada, o usa la terminal |
 
@@ -145,6 +145,10 @@ En detalle:
      `codex mcp login sofibot-informes`;
      También sin terminal, en la aplicación de Codex: *Configuración → Servidores MCP*, añadir uno de
      tipo *Streamable HTTP* con esa dirección, reiniciar y pulsar *Authenticate*;
+   - **ChatGPT**, solo si el portal se abre desde internet por HTTPS: en
+     [sus complementos](https://chatgpt.com/plugins), *+ → Añadir servidor MCP personalizado*, con la
+     dirección `https://<portal>/mcp` y autenticación *OAuth*, y *Crear como complemento*. OpenAI se
+     conecta desde sus servidores. La cuenta tiene que poder crear complementos;
    - **Claude Desktop y claude.ai**, según desde dónde se abra el portal (la página **Conectar tu IA**
      lo explica así):
      - **solo desde la red de la empresa o con VPN, o si la organización no deja añadir conectores:
@@ -179,11 +183,12 @@ Cómo funciona (especificación de autorización de MCP, OAuth 2.1):
   direcciones se construyen con la que usó la IA, así que funciona con cualquier nombre o puerto,
   también detrás del proxy HTTPS.
 - La IA se registra sola (`/oauth/register`), pero **solo con direcciones de vuelta en el mismo
-  equipo** (`http://localhost`, `127.0.0.1`) **o la dirección oficial de los Conectores de Claude**
-  (`https://claude.ai/api/mcp/auth_callback`): un enlace no puede mandar la autorización de una
-  persona a otro servidor. Con los Conectores siempre hay que pulsar **Autorizar**, también con
+  equipo** (`http://localhost`, `127.0.0.1`) **o las direcciones oficiales de Claude y ChatGPT**
+  (`https://claude.ai/api/mcp/auth_callback`, `https://chatgpt.com/connector/oauth/<id>` y
+  `https://chatgpt.com/connector_platform_oauth_redirect`): un enlace no puede mandar la autorización de una
+  persona a otro servidor. Con ellas siempre hay que pulsar **Autorizar**, también con
   `SOFIBOT_MCP_AUTO_AUTHORIZE=1`. Para añadir otra, `SOFIBOT_MCP_REDIRECT_URIS` (separadas por comas).
-  Los clientes registrados se guardan en `ajustes/clientes-mcp.json`.
+  Los clientes registrados se guardan en `ajustes/clientes-mcp.json`; los rechazados quedan en el log.
 - `/oauth/authorize` exige PKCE (S256) y lleva a `/oauth/autorizar`, una página del portal con
   el inicio de sesión normal, donde la persona autoriza o cancela. Con
   `SOFIBOT_MCP_AUTO_AUTHORIZE=1`, si la persona ya ha iniciado sesión en Sofibot, la página se

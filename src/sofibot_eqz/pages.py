@@ -601,7 +601,7 @@ de IA que autorice la empresa.</p>"""
 
 def who_for(public: bool) -> str:
     """The first choice of the page: who is reading. Each card leads to its own section."""
-    people = [("usuario", "user", "Quiero crear informes con mi IA", "Usas Claude o Codex. No hace falta saber programar.")]
+    people = [("usuario", "user", "Quiero crear informes con mi IA", "Usas Claude, ChatGPT o Codex. No hace falta saber programar.")]
     if public:
         people.append(("administrador", "gear", "Administro Claude en mi empresa",
                        "Añades Sofibot una vez y los demás solo pulsan Conectar."))
@@ -649,7 +649,16 @@ internet y no necesitas la descarga.</p>""" + (extension if exe else """
     else:
         claude = ui.fold("Claude Desktop", f"""<p>Este Sofibot no está publicado en internet: Claude necesita una
 descarga para llegar a él.</p>{extension}""" if exe else installed, name="desktop", id="claude-desktop", open=True)
-    return claude + ui.fold("Codex", f"""<p>En la aplicación de Codex, sin terminal. No se descarga nada más.</p>
+    chatgpt = ui.fold("ChatGPT", f"""<p>Desde los complementos de ChatGPT. No se descarga nada. Tu cuenta tiene que poder crear
+complementos.</p>
+<ol class="guide"><li>Abre <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">los complementos de ChatGPT</a>,
+pulsa <b>+</b> y elige añadir un servidor MCP personalizado (<i>Add custom MCP server</i>).</li>
+<li>Nombre: <code>Sofibot informes</code><br>URL del servidor: <code>{url}</code></li>
+<li>En <b>Autenticación</b>, deja <b>OAuth</b>. Marca <b>Lo entiendo y quiero continuar</b> y pulsa <b>Crear como
+complemento</b>.</li>
+<li>{enter}</li>
+<li>En una conversación nueva, escribe <code>@</code> y elige Sofibot.</li></ol>""", name="chat", id="chatgpt") if public else ""
+    return claude + chatgpt + ui.fold("Codex", f"""<p>En la aplicación de Codex, sin terminal. No se descarga nada más.</p>
 <ol class="guide"><li>Abre <b>Configuración → Servidores MCP</b> (<i>Settings → MCP servers</i>) y añade un servidor.</li>
 <li>Elige <b>Streamable HTTP</b>. Nombre: <code>sofibot-informes</code>. URL: <code>{url}</code>. Guarda y reinicia Codex.</li>
 <li>En la lista de servidores, pulsa <b>Authenticate</b> junto a Sofibot.</li>

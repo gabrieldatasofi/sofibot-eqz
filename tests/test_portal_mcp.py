@@ -109,7 +109,7 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     assert page.count('href="/descargas/sofibot-informes.mcpb"') == 1 and "no está publicado en internet" in page
     assert page.count('id="no-se-abre"') == 1 and "Arrastra" in page  # Windows without a program for .mcpb
     assert "Añadir conector personalizado" not in page  # localhost: Anthropic's servers cannot reach it
-    assert "Conector anterior de Sofibot" in page and 'id="administrador"' not in page
+    assert "Conector anterior de Sofibot" in page and 'id="administrador"' not in page and 'id="chatgpt"' not in page
     bundle = zipfile.ZipFile(io.BytesIO(client.get("/descargas/sofibot-informes.mcpb").content))
     manifest = json.loads(bundle.read("manifest.json"))
     assert bundle.read("server/sofibot-mcp.exe") == b"MZ fake"
@@ -126,4 +126,5 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     # With an https address nothing is downloaded; the extension is only for a portal inside the company's network.
     assert public.index("No se descarga nada") < public.index("solo se abre en la red de la empresa o con VPN")
     assert public.index("solo se abre en la red de la empresa") < public.index('href="/descargas/sofibot-informes.mcpb"')
+    assert "https://informes.empresa.test/mcp" in public[public.index('id="chatgpt"'):public.index('id="codex"')]
     assert public.count('id="claude-desktop"') == 1 and "Streamable HTTP" in public

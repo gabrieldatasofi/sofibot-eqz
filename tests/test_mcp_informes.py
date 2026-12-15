@@ -216,24 +216,35 @@ def test_auto_authorize_skips_the_page_only_when_turned_on(client, monkeypatch):
     assert parse_qs(target.query)["state"] == ["estado-2"] and parse_qs(target.query)["code"]
 
 
-def test_claude_connectors_always_ask_the_person(client, monkeypatch):
-    """The authorization goes to claude.ai, not to this computer: never automatic, and the page says so."""
-    from sofibot_eqz import mcp_informes
+@pytest.mark.parametrize("uri", [
+    "https://chatgpt.com.otro.test/connector/oauth/abc", "http://chatgpt.com/connector/oauth/abc",
+    "https://chatgpt.com/connector/oauth/", "https://chatgpt.com/connector/oauth/abc/../../otra",
+    "https://chatgpt.com/connector/oauth/abc?next=https://otro.test", "https://chatgpt.com/otra",
+    "https://otro@chatgpt.com/connector/oauth/abc", "https://claude.ai/otra"])
+def test_only_the_exact_addresses_of_claude_and_chatgpt(client, uri):
+    assert register(client, uri).status_code == 400
 
+
+@pytest.mark.parametrize("callback, host", [
+    ("https://claude.ai/api/mcp/auth_callback", "claude.ai"),
+    ("https://chatgpt.com/connector/oauth/Xu-uHA_zz9", "chatgpt.com"),
+    ("https://chatgpt.com/connector_platform_oauth_redirect", "chatgpt.com")])
+def test_connectors_on_the_internet_always_ask_the_person(client, monkeypatch, callback, host):
+    """The authorization leaves this computer: never automatic, and the page says where it goes."""
     monkeypatch.setenv("SOFIBOT_MCP_AUTO_AUTHORIZE", "1")
-    client_id = register(client, mcp_informes.CLAUDE_CALLBACK).json()["client_id"]
+    client_id = register(client, callback).json()["client_id"]
     local_sign_in(client)
     verifier, challenge = pkce()
     consent = client.get("/oauth/authorize", params={
-        "response_type": "code", "client_id": client_id, "redirect_uri": mcp_informes.CLAUDE_CALLBACK,
+        "response_type": "code", "client_id": client_id, "redirect_uri": callback,
         "code_challenge": challenge, "code_challenge_method": "S256", "state": "s", "scope": "informes"}).headers["location"]
     page = client.get(consent)
-    assert page.status_code == 200 and "claude.ai, en internet" in page.text
+    assert page.status_code == 200 and f"{host}, en internet" in page.text
     key = parse_qs(urlparse(consent).query)["solicitud"][0]
     back = client.post("/oauth/autorizar", data={"csrf": csrf(page.text), "solicitud": key, "decision": "autorizar"})
-    assert back.headers["location"].startswith(mcp_informes.CLAUDE_CALLBACK + "?")
+    assert back.headers["location"].startswith(callback + "?")
     code = parse_qs(urlparse(back.headers["location"]).query)["code"][0]
     tokens = client.post("/oauth/token", data={
-        "grant_type": "authorization_code", "code": code, "redirect_uri": mcp_informes.CLAUDE_CALLBACK,
+        "grant_type": "authorization_code", "code": code, "redirect_uri": callback,
         "client_id": client_id, "code_verifier": verifier})
     assert tokens.status_code == 200 and tokens.json()["refresh_token"]
