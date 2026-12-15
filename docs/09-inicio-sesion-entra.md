@@ -202,6 +202,9 @@ Abrir `https://informes.empresa.local`. Debe redirigir al inicio de sesión de M
 volver al portal, con el nombre del usuario y "Cerrar sesión" arriba a la derecha. El
 administrador ve **Administración** en el menú.
 
+Microsoft pregunta siempre con qué cuenta entrar, aunque el navegador ya tenga una abierta. Si la
+sesión de esa cuenta sigue abierta, basta con elegirla, sin volver a escribir la contraseña.
+
 Si falta algún valor de Entra ID en `.env`, el portal arranca igualmente, pero solo pueden
 entrar las cuentas locales: no aparece el botón de Microsoft, `docker compose logs sofibot`
 dice qué falta y un administrador lo ve en Administración → **Pendiente de configurar**

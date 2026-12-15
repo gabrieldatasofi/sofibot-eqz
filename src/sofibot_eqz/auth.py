@@ -439,7 +439,9 @@ def microsoft(request: Request, next: str | None = None):
     settings = EntraSettings.from_environment()
     try:
         scope = api_scope()
-        flow = _client(settings).initiate_auth_code_flow([scope] if scope else [], redirect_uri=settings.redirect_uri)
+        # Always ask which account: otherwise Microsoft reuses the one already open in the browser.
+        flow = _client(settings).initiate_auth_code_flow([scope] if scope else [], redirect_uri=settings.redirect_uri,
+                                                         prompt="select_account")
     except Exception:  # first use downloads Entra's configuration: network or tenant problems
         log.exception("Sign-in: cannot start the Entra ID flow")
         return unavailable()

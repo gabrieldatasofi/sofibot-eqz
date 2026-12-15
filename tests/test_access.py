@@ -40,7 +40,8 @@ class FakeEntra:
     def __init__(self, claims=None, error=None):
         self.claims, self.error = claims, error
 
-    def initiate_auth_code_flow(self, scopes, redirect_uri):
+    def initiate_auth_code_flow(self, scopes, redirect_uri, prompt=None):
+        assert prompt == "select_account"  # the person always chooses the account
         assert redirect_uri == "https://informes.test/auth/callback"
         return {"state": "s1", "nonce": "n1", "code_verifier": "v1", "auth_uri": "https://login.test/authorize?state=s1"}
 
