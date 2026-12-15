@@ -50,6 +50,9 @@ def build_reports(slugs: list[str], reason: str) -> dict:
                 projects.build(slug)
                 results[slug] = "built"
                 log.info("Built %s (%s) in %.1f s", slug, reason, time.monotonic() - started)
+            except projects.NeedsReview:
+                results[slug] = "needs review"
+                log.info("Not built: %s waits for a reviewer (%s)", slug, reason)
             except Exception:
                 # Details stay in the server log: they can include values computed from real data.
                 results[slug] = "failed"
@@ -361,6 +364,8 @@ async def build_one(slug: str):
     if build_lock.locked():
         raise HTTPException(409, "Another build is running")
     result = await run_in_threadpool(build_reports, [slug], "api")
+    if result[slug] == "needs review":
+        raise HTTPException(409, "A reviewer must publish this report first (Revisión)")
     if result[slug] != "built":
         raise HTTPException(500, "Build failed; see the server log")
     return {"slug": slug, "status": "built"}

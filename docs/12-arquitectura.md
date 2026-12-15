@@ -42,9 +42,10 @@ por tabla** (`acceso/permisos.json`).
 | Ruta | Quién | Qué |
 |---|---|---|
 | `/` | Todos | Portada con *Iniciar sesión con Microsoft* |
-| `/explore` | Con sesión | Las dos funcionalidades, según los roles |
+| `/explore` | Con sesión | Las dos funcionalidades, según los roles. El menú solo muestra las páginas que la persona puede usar |
 | `/informes` | Con sesión | Informes publicados que puede ver (los suyos marcados) y sus borradores |
 | `/consultas` | Rol `Sofibot.Consultas` | Formulario de consultas. El portal no consulta la base: reenvía la petición al servicio de consultas con el token del propio usuario |
+| `/perfil` | Con sesión | Los permisos de la propia persona: qué puede hacer y qué tablas ve. Se abre pulsando su nombre |
 | `/conectar` | Con sesión | Configuración de Claude y Codex y descarga de los conectores MCP |
 | `/revision` | Rol `Sofibot.Revisor` | Código, vista previa, publicar o rechazar borradores |
 | `/admin` | Rol `Sofibot.Admin` | Estado (SQL Server, esquema, Entra ID, funcionalidades, MCP), usuarios y roles, permisos por tabla y esta documentación |
@@ -153,7 +154,7 @@ Python.
 | `server.py` | Portal: rutas, API de informes y de administración |
 | `ui.py`, `pages.py`, `review.py`, `admin.py` | Pantallas |
 | `visual.py` | Colores de Datasofi y animaciones: una figura de partículas por pantalla (dibujos y gráficos inventados, nunca datos) |
-| `drafts.py`, `report_guide.md` | Funcionalidad 1: borradores, revisión, registro |
+| `drafts.py`, `report_guide.md` | Funcionalidad 1: borradores, revisión, registro. `collect()` lleva a revisión el código escrito en `reports/` y `approved()` guarda la huella de lo publicado: `projects.build()` no genera otra cosa |
 | `consultas/` | Funcionalidad 2: catálogo, consulta, registro y su servicio |
 | `cli.py` | Comando `sofibot` |
 

@@ -263,6 +263,7 @@ Más casos: [Solución de problemas](solucion-de-problemas.md).
 ```bash
 docker compose run --rm sofibot sofibot schema
 docker compose run --rm sofibot sofibot new prueba --name "Prueba" --table <esquema>.<una-tabla-gold>
+docker compose run --rm sofibot sofibot publish prueba
 docker compose run --rm sofibot sofibot build prueba
 ```
 

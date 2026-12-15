@@ -36,6 +36,7 @@ docker compose build
 docker compose run --rm sofibot sofibot check          # ¿conecta? ¿ve las tablas gold?
 docker compose run --rm sofibot sofibot schema         # reports/gold_schema.json
 docker compose run --rm sofibot sofibot new ventas-tiendas --name "Ventas por tienda" --table gold.mi_tabla
+docker compose run --rm sofibot sofibot publish ventas-tiendas   # tras leer el código; o en el portal, en Revisión
 docker compose run --rm sofibot sofibot build --all
 docker compose up -d                                   # portal: http://localhost:8080
 ```

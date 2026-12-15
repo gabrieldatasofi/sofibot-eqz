@@ -104,7 +104,8 @@ docker compose exec sofibot sofibot <comando>          # dentro del portal ya ar
 | `sofibot schema` | Escribe `reports/gold_schema.json` con la estructura de las tablas Gold |
 | `sofibot new <slug> --name "..." --table gold.<tabla>` | Crea un proyecto de informe |
 | `sofibot list` | Lista los proyectos de informe |
-| `sofibot build <slug>` / `sofibot build --all` | Genera informes en `output/` |
+| `sofibot publish <slug>` | Aprueba el código de un informe después de leerlo (lo mismo que **Publicar** en Revisión) |
+| `sofibot build <slug>` / `sofibot build --all` | Genera en `output/` los informes ya revisados |
 | `sofibot serve` | Arranca el portal (lo hace `docker compose up`) |
 
 ## Carpetas

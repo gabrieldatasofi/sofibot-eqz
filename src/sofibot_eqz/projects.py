@@ -34,6 +34,10 @@ class ProjectError(Exception):
         self.output = output
 
 
+class NeedsReview(ProjectError):
+    """The code in reports/ is new or has changed and no reviewer has published it (drafts.collect)."""
+
+
 def manifest(project: Path) -> dict:
     path = project / "report.json"
     try:
@@ -86,6 +90,12 @@ def build(slug: str) -> Path:
     project = projects().get(slug)
     if project is None:
         raise ProjectError(f"Report project not found: {slug} (in {config.REPORTS_DIR})")
+    from . import drafts  # drafts imports this module
+
+    if not drafts.approved(slug):
+        drafts.collect()
+        raise NeedsReview(f"{slug}: pendiente de revisión. Un revisor lo publica en el portal, en Revisión "
+                          f"(o en el servidor, tras leer el código: sofibot publish {slug})")
     return run(project, config.OUTPUT_DIR / slug)
 
 

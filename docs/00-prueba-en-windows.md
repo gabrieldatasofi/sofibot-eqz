@@ -199,6 +199,7 @@ Más casos: [Solución de problemas](solucion-de-problemas.md).
 ```powershell
 docker compose run --rm sofibot sofibot schema
 docker compose run --rm sofibot sofibot new prueba --name "Prueba" --table <esquema>.<una-tabla-gold>
+docker compose run --rm sofibot sofibot publish prueba
 docker compose run --rm sofibot sofibot build prueba
 ```
 
@@ -235,8 +236,8 @@ Con todo funcionando, ya podéis crear informes sobre vuestras tablas:
 - a mano: [04 · Crear informes](04-crear-informes.md);
 - con un asistente de IA (sin que vea los datos): [07 · Informes con IA](07-informes-con-ia.md).
 
-Cada informe se genera con `docker compose run --rm sofibot sofibot build <nombre>` y aparece
-en el portal.
+Cada informe pasa por **Revisión** en el portal: cuando un revisor lo publica, se genera y aparece
+en **Informes**.
 
 ---
 

@@ -18,12 +18,19 @@ Status of each draft, in <drafts>/<slug>/.draft.json:
       |                   +--reject--> rejected (with the reviewer's comment)
       +---- writing a file returns any draft to "draft" and discards its preview
 
+Code written straight into reports/ (a developer, or their AI, working in the project folder) is
+reviewed too: collect() copies it here as a submitted draft, and projects.build() refuses to build
+code no reviewer has published (approved()). It guards the process, not the server: whoever can
+write in these folders can also change the approvals.
+
 No function returns data: only schema, code, names, statuses and who did what.
 """
 import ast
 from contextlib import closing
 from datetime import datetime, timezone
+import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -41,6 +48,8 @@ REGISTRY = "registro.sqlite"
 MAX_FILE_BYTES = 200_000
 GUIDE = Path(__file__).resolve().parent / "report_guide.md"
 _lock = threading.Lock()
+log = logging.getLogger("sofibot")
+FOLDER = "carpeta del proyecto"  # who wrote the code collect() finds in reports/
 
 
 class DraftError(Exception):
@@ -89,6 +98,15 @@ def _registry() -> sqlite3.Connection:
     connection = sqlite3.connect(config.DRAFTS_DIR / REGISTRY, timeout=10)
     connection.execute("CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, "
                        "persona TEXT NOT NULL, operacion TEXT NOT NULL, informe TEXT NOT NULL, detalle TEXT NOT NULL)")
+    if not connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'aprobados'").fetchone():
+        # First time with this check: the reports already built were in use, so their code counts as approved.
+        with connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS aprobados (informe TEXT PRIMARY KEY, huella TEXT NOT NULL, "
+                               "fecha TEXT NOT NULL, persona TEXT NOT NULL)")
+            for slug, path in projects.projects().items():
+                if (config.OUTPUT_DIR / slug).is_dir():
+                    connection.execute("INSERT OR IGNORE INTO aprobados VALUES (?, ?, ?, ?)",
+                                       (slug, fingerprint(path), _now(), "ya publicado"))
     return connection
 
 
@@ -110,6 +128,95 @@ def events(limit: int = 1000) -> list[dict]:
         rows = connection.execute("SELECT fecha, persona, operacion, informe, detalle FROM eventos ORDER BY id DESC LIMIT ?",
                                   (limit,)).fetchall()
     return [{"at": a, "who": w, "operation": o, "slug": s, "detail": d} for a, w, o, s, d in rows]
+
+
+# --- Code written straight into reports/ ---------------------------------------------------
+
+def review_required() -> bool:
+    """Only where people sign in: without per-person sign-in there are no reviewers."""
+    from .auth import per_user
+
+    try:
+        return per_user()
+    except RuntimeError:  # SOFIBOT_AUTH is not valid
+        return True
+
+
+def _project_files(path: Path) -> list[Path]:
+    files = (item for item in path.rglob("*") if item.is_file())
+    return sorted(f for f in files if not any(part.startswith(".") or part == "__pycache__"
+                                              for part in f.relative_to(path).parts))
+
+
+def fingerprint(path: Path) -> str:
+    """Of every file of a report project, so that any change needs a new review."""
+    digest = hashlib.sha256()
+    for item in _project_files(path):
+        content = item.read_bytes()
+        digest.update(f"{item.relative_to(path).as_posix()}\0{len(content)}\0".encode())
+        digest.update(content)
+    return digest.hexdigest()
+
+
+def approved(slug: str) -> bool:
+    """The code now in reports/<slug> is what a reviewer published (or no review is needed here)."""
+    if not review_required():
+        return True
+    path = projects.projects().get(slug)
+    if path is None:
+        return False
+    with closing(_registry()) as connection:
+        row = connection.execute("SELECT huella FROM aprobados WHERE informe = ?", (slug,)).fetchone()
+    return row is not None and row[0] == fingerprint(path)
+
+
+def _approve(slug: str, actor: str) -> None:
+    with closing(_registry()) as connection, connection:
+        connection.execute("INSERT OR REPLACE INTO aprobados VALUES (?, ?, ?, ?)",
+                           (slug, fingerprint(config.REPORTS_DIR / slug), _now(), actor or "desconocido"))
+
+
+def collect() -> list[str]:
+    """Send to review the code in reports/ that nobody has approved. Returns the reports whose code
+    waits because somebody else has an unfinished draft with the same name."""
+    waiting = []
+    if not review_required():
+        return waiting
+    for slug, path in projects.projects().items():
+        try:
+            if not projects.SLUG.fullmatch(slug) or approved(slug):
+                continue
+            with _lock:
+                current, target = fingerprint(path), config.DRAFTS_DIR / slug
+                if target.exists():
+                    status = _read_status(target)
+                    if status.get("fingerprint") == current and status.get("status") != "published":
+                        continue  # already in review, or rejected and not changed since
+                    if status.get("source") != "folder" and status.get("status") != "published":
+                        waiting.append(slug)
+                        continue
+                    shutil.rmtree(target)
+                _discard_preview(slug)
+                target.mkdir(parents=True)
+                others = []
+                for item in _project_files(path):
+                    if item.parent == path and FILE_NAME.fullmatch(item.name):
+                        shutil.copyfile(item, target / item.name)
+                    else:
+                        others.append(item.relative_to(path).as_posix())
+                _write_status(target, "submitted", created_at=_now(), created_by=FOLDER, submitted_at=_now(),
+                              submitted_by=FOLDER, source="folder", fingerprint=current, other_files=others)
+                record(FOLDER, "enviar", slug, "código nuevo o cambiado en reports/")
+        except (OSError, sqlite3.Error):
+            log.exception("Cannot send reports/%s to review", slug)
+    return waiting
+
+
+def review_state(slug: str) -> str | None:
+    """None when the code in reports/<slug> is approved; otherwise where its review stands."""
+    if approved(slug):
+        return None
+    return "rejected" if _read_status(config.DRAFTS_DIR / slug).get("status") == "rejected" else "submitted"
 
 
 # --- Schema -------------------------------------------------------------------------------
@@ -299,7 +406,7 @@ def write_file(slug: str, name: str, content: str, actor: str = "", tables: set[
         # Editing a submitted draft withdraws it: the reviewer must approve the final code.
         path.write_text(content, encoding="utf-8")
         _discard_preview(slug)
-        _write_status(path.parent, "draft")
+        _write_status(path.parent, "draft", source="edited")  # no longer the copy collect() made
         record(actor, "escribir", slug, name)
     return {"slug": slug, "name": name, "bytes": len(content.encode("utf-8")), "status": "draft"}
 
@@ -441,16 +548,23 @@ def publish(slug: str, force: bool = False, actor: str = "", tables: set[str] | 
             raise DraftError("The check fails: " + "; ".join(checked["problems"]), 409)
         target = config.REPORTS_DIR / slug
         backup = None
-        if target.exists():
+        from_folder = status.get("source") == "folder"
+        if from_folder and (not target.is_dir() or fingerprint(target) != status.get("fingerprint")):
+            raise DraftError("El código de la carpeta ha cambiado desde que lo abriste: vuelve a Revisión y compruébalo de nuevo", 409)
+        if from_folder:
+            pass  # the reviewed code is already there
+        elif target.exists():
             backup = config.DRAFTS_DIR / BACKUPS / f"{slug}-{datetime.now():%Y%m%d-%H%M%S}"
             backup.mkdir(parents=True)
             for old in target.iterdir():
                 if old.is_file() and FILE_NAME.fullmatch(old.name):
                     shutil.copyfile(old, backup / old.name)
                     old.unlink()
-        target.mkdir(parents=True, exist_ok=True)
-        for name in _code_files(path):
-            shutil.copyfile(path / name, target / name)
+        if not from_folder:
+            target.mkdir(parents=True, exist_ok=True)
+            for name in _code_files(path):
+                shutil.copyfile(path / name, target / name)
+        _approve(slug, actor)
         preview = preview_dir(slug)
         if preview is not None:
             projects.replace(preview, config.OUTPUT_DIR / slug)

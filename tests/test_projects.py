@@ -4,6 +4,13 @@ import pytest
 
 from sofibot_eqz import projects
 
+
+@pytest.fixture(autouse=True)
+def no_review(monkeypatch):
+    """These tests are about building; waiting for a reviewer is in test_folder_review.py."""
+    monkeypatch.setenv("SOFIBOT_AUTH", "none")
+
+
 WRITES_REPORT = """import argparse, pathlib
 p = argparse.ArgumentParser(); p.add_argument('--output', type=pathlib.Path)
 out = p.parse_args().output; out.mkdir(parents=True, exist_ok=True)

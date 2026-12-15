@@ -12,12 +12,12 @@ proyecto ya incluye las instrucciones que el asistente necesita.
                                    ▼
                           escribe reports/<informe>/generate.py
                                    │
- Vosotros: sofibot build ◀─────────┘   ─▶  revisáis el resultado en el portal  ─▶  cambios
+ Vosotros: Revisión en el portal ◀─┘   ─▶  vista previa  ─▶  Publicar o pedir cambios
 ```
 
 El asistente trabaja **solo con la estructura** de las tablas Gold (nombres de columnas,
-tipos y descripciones). **No ve los datos**: el informe lo genera una persona con
-`sofibot build` y es esa persona quien mira el resultado. Así vuestros datos de negocio no
+tipos y descripciones). **No ve los datos**: el informe lo genera una persona
+desde **Revisión** y es esa persona quien mira el resultado. Así vuestros datos de negocio no
 se envían al proveedor de IA.
 
 Si vuestra política lo permite, podéis decidir otra cosa, pero tened en cuenta que todo lo
@@ -59,13 +59,10 @@ El proyecto incluye:
 4. **El asistente crea el proyecto** (`reports/<informe>/report.json` y `generate.py`) y os
    resume qué muestra y qué tablas lee.
 
-5. **Generarlo:**
+5. **Revisarlo.** El informe aparece solo en **Revisión**, en el portal. Un revisor pulsa **Generar vista
+   previa** y mira la página y el Excel.
 
-   ```bash
-   docker compose run --rm sofibot sofibot build <informe>
-   ```
-
-6. **Revisarlo** en el portal (`/dashboard`) y abrir el Excel.
+6. **Publicarlo** con **Publicar**. Hasta entonces nadie lo ve en Informes.
 
 7. **Pedir cambios** describiéndolos sin dar valores: *"el gráfico de tiendas, mejor como
    tabla"*, *"añade una hoja con el detalle por producto"*, *"el margen sale en negativo en
@@ -91,7 +88,7 @@ Consejos:
 ## Cuando un build falla
 
 Copiad al asistente **solo el error**, sin valores de datos. Normalmente basta con las
-últimas líneas de la salida de `sofibot build`: el tipo de error de Python y, si es de SQL
+últimas líneas de «Error de la vista previa», en Revisión: el tipo de error de Python y, si es de SQL
 Server, su número y mensaje (por ejemplo `Invalid column name 'tienda' (207)`).
 
 | Error frecuente | Qué suele ser |

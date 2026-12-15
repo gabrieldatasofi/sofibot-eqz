@@ -106,7 +106,7 @@ def list_projects(_args) -> int:
 
 
 def build(args) -> int:
-    from .projects import ProjectError, build as build_one, projects
+    from .projects import NeedsReview, ProjectError, build as build_one, projects
 
     slugs = list(projects()) if args.all else args.slugs
     if not slugs:
@@ -116,6 +116,9 @@ def build(args) -> int:
     for slug in slugs:
         try:
             print(f"Built {build_one(slug)}")
+        except NeedsReview as exc:
+            failed += not args.all  # with --all, waiting for a reviewer is not a failure
+            print(exc, file=sys.stderr)
         except ProjectError as exc:
             failed += 1
             print(f"ERROR: {exc}", file=sys.stderr)
@@ -367,8 +370,9 @@ CLI_ACTOR = "línea de comandos del servidor"
 
 def list_drafts(_args) -> int:
     from . import config
-    from .drafts import list_drafts as found
+    from .drafts import collect, list_drafts as found
 
+    collect()
     drafts = found()
     if not drafts:
         print(f"No drafts in {config.DRAFTS_DIR}")
@@ -382,8 +386,9 @@ def list_drafts(_args) -> int:
 
 
 def publish(args) -> int:
-    from .drafts import DraftError, publish as publish_draft
+    from .drafts import DraftError, collect, publish as publish_draft
 
+    collect()
     try:
         result = publish_draft(args.slug, force=args.force, actor=CLI_ACTOR)
     except DraftError as exc:

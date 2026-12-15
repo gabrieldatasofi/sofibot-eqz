@@ -67,7 +67,9 @@ Con `SOFIBOT_AUTH=entra`:
   el portal ni por su dirección directa;
 - cada informe declara en su `report.json` las tablas que lee, y el build falla si una
   consulta lee otra tabla Gold. Es una comprobación contra errores; la garantía final sigue
-  siendo la revisión del código del informe por una persona;
+  siendo la revisión del código del informe por una persona. También pasa por ella lo que se escribe
+  directamente en `reports/`: no se genera hasta que un revisor lo publica. Es un control del proceso, no una
+  barrera contra quien administra el servidor, que puede escribir en esas carpetas;
 - cada inicio de sesión queda en el log con el correo y los roles.
 
 Un informe se genera una vez y todos los que tienen acceso ven los mismos datos: no se

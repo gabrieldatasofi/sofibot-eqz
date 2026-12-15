@@ -71,6 +71,7 @@ def index(request: Request):
         user, tables = reviewer(request)
     except HTTPException as exc:
         return refused(exc)
+    waiting = drafts.collect()
     rows = []
     found = sorted(drafts.list_drafts(tables), key=lambda d: (d["status"] != "submitted", d.get("updated_at", "")))
     for draft in found:
@@ -81,8 +82,12 @@ def index(request: Request):
     table = ("<div class='scroll'><table><tr><th>Informe</th><th>Estado</th><th>Autor</th><th>Último cambio</th></tr>"
              + "".join(rows) + "</table></div>") if rows else ui.empty(
                  "check", "No hay borradores que revisar", "Cuando un autor envíe un informe sobre tus tablas, aparecerá aquí.")
+    allowed = {draft["slug"] for draft in found}
+    notices = "".join(ui.notice(f"El código de «{slug}» ha cambiado en la carpeta del proyecto, pero ya hay un borrador sin "
+                                "terminar con ese nombre. Entrará en revisión cuando ese borrador se publique o se borre.")
+                      for slug in waiting if slug in allowed)
     return ui.page(request, "Revisión de informes", ui.head(
-        "Revisión de informes", "Comprueba cada borrador con su vista previa y publícalo.", "eye", "revision") + table, active="revision")
+        "Revisión de informes", "Comprueba cada borrador con su vista previa y publícalo.", "eye", "revision") + notices + table, active="revision")
 
 
 @router.get("/{slug}", response_class=HTMLResponse)
@@ -100,6 +105,14 @@ def detail(slug: str, request: Request, mensaje: str = ""):
              f'<p class="meta">Tablas: {escape(", ".join(draft.get("tables", [])))}</p>']
     if mensaje:
         parts.append(f'<p class="notice">{escape(mensaje)}</p>')
+    if status == "submitted" and draft.get("source") == "folder":
+        parts.append(ui.notice("Escrito directamente en la carpeta del proyecto: no se genera hasta que lo publiques."))
+        if draft.get("other_files"):
+            parts.append(ui.notice("La carpeta tiene otros ficheros que aquí no se muestran ni entran en la vista previa. "
+                                   "Compruébalos antes de publicar: " + ", ".join(draft["other_files"])))
+        problems = drafts.check_draft(slug, tables)["problems"]
+        if problems:
+            parts.append(ui.notice("No se puede publicar todavía: " + "; ".join(problems)))
     if draft.get("comment"):
         parts.append(f'<p class="notice">Comentario del rechazo: {escape(draft["comment"])}</p>')
     if status == "submitted":

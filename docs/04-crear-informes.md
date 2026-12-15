@@ -51,11 +51,8 @@ docker compose run --rm sofibot sofibot new ventas-tiendas \
   el informe lee más tablas, añadirlas allí.
 
 El proyecto creado **funciona sin tocar nada**: exporta la tabla completa a una página con
-tabla filtrable y a un Excel. Pruébalo:
-
-```bash
-docker compose run --rm sofibot sofibot build ventas-tiendas
-```
+tabla filtrable y a un Excel. Pruébalo en el portal: en **Revisión**, abre el informe y pulsa
+**Generar vista previa**.
 
 Después se edita `generate.py` para darle el contenido que se quiera.
 
@@ -247,6 +244,18 @@ persona que pueda ver el informe (sus permisos cubren todas sus tablas): se gene
 solo lectura del portal y lo ven igual todos los que tienen acceso. Se genera uno a la vez; si hay
 otro en marcha, el portal pide esperar. Si falla, el portal solo dice que ha fallado: el motivo
 queda en el log de Sofibot (`docker compose logs sofibot`), porque puede contener valores de los datos.
+
+### Antes, la revisión
+
+Un informe escrito o cambiado en `reports/` (a mano o con una IA en la carpeta del proyecto) **no se
+genera hasta que un revisor lo publica**. El portal lo detecta y lo pone en **Revisión** como
+"carpeta del proyecto"; mientras tanto, en Informes sale como *Pendiente de revisión*.
+
+- Cualquier cambio posterior en sus ficheros necesita otra revisión. Hasta entonces se sigue viendo la
+  última versión publicada, con los datos del día en que se generó.
+- Los informes que ya estaban generados al actualizar Sofibot cuentan como aprobados.
+- Sin abrir el portal: leer el código y ejecutar `sofibot publish <informe>`.
+- Si el portal no tiene inicio de sesión por persona (`SOFIBOT_AUTH=none`), no hay revisores ni revisión.
 
 **Desde el servidor**:
 

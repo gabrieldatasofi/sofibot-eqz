@@ -255,6 +255,7 @@ def test_anyone_who_can_see_a_report_can_build_it_from_the_portal(portal, folder
                                                                           "tables": ["gold.ventas"]}))
 
     monkeypatch.setattr(projects, "build", fake_build)
+    monkeypatch.setattr(drafts, "approved", lambda slug: True)  # already reviewed
     sign_in(portal, monkeypatch, ["Ventas"])  # Ventas sees gold.ventas, not gold.costes
     page = portal.get("/informes").text
     assert "Pendiente de generar" in page and "Nuevo" in page and "Costes" not in page  # never built, not theirs
@@ -285,3 +286,29 @@ def test_users_page_separates_what_they_do_from_the_tables_they_see(admin):
     assert functions < reading < page.index("<b>Crear informes</b>") < page.index("<b>Supreme</b>")
     assert '<b>Supreme</b><span class="meta">ventas</span>' in page and ">Autor<" not in page
     assert page.count("Ninguna: le falta un permiso de lectura") == 1
+
+
+@pytest.mark.parametrize("roles, service, shown", [
+    (["Ventas"], True, []),
+    ([identity.ROLE_AUTHOR, "Ventas"], True, ["Conectar tu IA"]),
+    ([identity.ROLE_QUERY, "Ventas"], True, ["Consultas", "Conectar tu IA"]),
+    ([identity.ROLE_QUERY, "Ventas"], False, []),  # the query service is not active here
+    ([identity.ROLE_REVIEWER, "Ventas"], True, ["Revisión"]),
+])
+def test_the_menu_only_has_what_the_person_can_use(portal, monkeypatch, roles, service, shown):
+    if service:
+        monkeypatch.setenv("SOFIBOT_QUERY_URL", "http://consultas.test")
+    sign_in(portal, monkeypatch, roles)
+    menu = re.search(r"<nav.*?</nav>", portal.get("/explore").text, re.S).group(0)
+    assert re.findall(r">([^<>]+)</a>", menu) == ["Explorar", "Informes", *shown]
+
+
+def test_profile_shows_the_person_both_kinds_of_permission(portal, monkeypatch):
+    sign_in(portal, monkeypatch, [identity.ROLE_AUTHOR, "Ventas"])
+    assert 'href="/perfil"' in portal.get("/explore").text
+    page = portal.get("/perfil").text
+    assert "ana@empresa.test" in page and "tu cuenta de Microsoft" in page and "/admin" not in page
+    assert page.count('tag good">Sí<') == 1 and page.count('tag">No<') == 3
+    assert '<b>Ventas</b><span class="tables"><span class="tag">ventas</span>' in page and "costes" not in page
+    access.save_users({"ana@empresa.test": [identity.ROLE_AUTHOR]})
+    assert "No puedes leer ninguna tabla" in portal.get("/perfil").text

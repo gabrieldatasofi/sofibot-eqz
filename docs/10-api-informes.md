@@ -81,6 +81,8 @@ puede saber si las consultas funcionan: eso se ve en la vista previa.
 Las personas con el rol `Sofibot.Revisor` ven el enlace **Revisión** en el portal:
 
 1. Lista de borradores sobre sus tablas, los enviados primero.
+   También los escritos directamente en `reports/`, con la carpeta del proyecto como autor
+   ([04 · Crear informes](04-crear-informes.md)).
 2. En cada uno: el código, el historial y los botones:
    - **Generar vista previa**: ejecuta el borrador contra la base de datos, como un build,
      en una carpeta que solo ven los revisores. **Abrir vista previa** la muestra.
@@ -115,7 +117,8 @@ rechazar y borrar. El historial de un borrador se ve en `/revision/<informe>` y 
 
 El portal sirve las herramientas MCP en **`<dirección del portal>/mcp`** (por ejemplo
 `http://localhost:8080/mcp`). No hay nada que instalar en el equipo de cada persona ni tokens
-que copiar:
+que copiar. La página **Conectar tu IA** es para quien usa Sofibot desde el navegador; quien tiene
+el código del proyecto abre su IA en esa carpeta, donde la conexión ya está configurada:
 
 1. Se añade la dirección a la IA:
    - **Claude Code**: `claude mcp add --transport http --scope user sofibot-informes http://localhost:8080/mcp`
@@ -127,7 +130,9 @@ que copiar:
      `codex mcp login sofibot-informes`;
    - **Claude Desktop**, dos opciones:
      - **extensión de Sofibot** (recomendada): en **Conectar tu IA**, *Descargar la extensión para
-       Claude Desktop* (`sofibot-informes.mcpb`), doble clic e *Instalar*. Es `sofibot-mcp.exe` en
+       Claude Desktop* (`sofibot-informes.mcpb`), doble clic e *Instalar*. Si Windows pregunta con qué
+       abrirlo, se arrastra a la ventana de Claude Desktop o se instala en *Configuración →
+       Extensiones → Configuración avanzada → Instalar extensión…*. Es `sofibot-mcp.exe` en
        modo `portal` (`mcp-server/sofibot_portal_mcp.py`): corre en el equipo de la persona, así que
        llega al portal aunque solo se abra desde la red de la empresa, y pasa las peticiones de Claude
        a `/mcp`. Guarda su acceso en `%USERPROFILE%\.sofibot\` (nunca contraseñas ni datos) y lo

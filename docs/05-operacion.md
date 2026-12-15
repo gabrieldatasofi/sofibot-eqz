@@ -42,7 +42,8 @@ publicarlo:
 |---|---|
 | `/` y `/explore` | Entrar con Microsoft y elegir funcionalidad |
 | `/informes` | Ver informes publicados y los borradores propios |
-| `/consultas`, `/conectar` | Consultar datos; conectar Claude o Codex |
+| `/consultas`, `/conectar` | Consultar datos; conectar Claude o Codex. Solo salen en el menú de quien tiene el permiso |
+| `/perfil` | Cada persona ve sus permisos: qué puede hacer y qué tablas lee (pulsando su nombre, arriba a la derecha) |
 | `/revision` | Revisores: vista previa y publicación de informes |
 | `/admin` | Administradores (`Sofibot.Admin`): estado de SQL Server, esquema, Entra ID, funcionalidades y MCP; **usuarios y roles** (`/admin/usuarios`), **permisos por tabla** (`/admin/permisos`) y **documentación técnica** (`/admin/docs`) |
 
@@ -57,7 +58,8 @@ SOFIBOT_BUILD_SCHEDULE=06:00,14:00      # dos veces al día
 TZ=Europe/Madrid
 ```
 
-El portal regenera todos los informes de `reports/` a esas horas. Conviene programarlo
+El portal regenera a esas horas todos los informes ya revisados de `reports/` (los que tienen cambios sin
+revisar se saltan). Conviene programarlo
 **después** de la carga diaria del warehouse. Vacío = desactivado.
 
 Alternativa con el programador del sistema (cron), por ejemplo a las 6:30:

@@ -5,7 +5,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 
 from . import auth, visual
-from .identity import ROLE_ADMIN, ROLE_REVIEWER, Identity, from_session
+from .identity import ROLE_ADMIN, ROLE_AUTHOR, ROLE_QUERY, ROLE_REVIEWER, Identity, from_session
 
 
 def user(request: Request) -> Identity | None:
@@ -31,13 +31,30 @@ def configuring() -> bool:
         return True
 
 
+def usable(who: Identity | None) -> set[str]:
+    """The pages this person can do something in, for the menu: the others still explain, when opened
+    by their address, which permission is missing. None: a portal without per-person sign-in."""
+    from .pages import connection_settings  # pages imports this module
+
+    settings = connection_settings()
+    author, querier = (who is None or role in who.roles for role in (ROLE_AUTHOR, ROLE_QUERY))
+    pages = {"explore", "informes"}
+    if settings["consultas"] and who is not None and querier:
+        pages.add("consultas")
+    if (settings["informes"] and author) or (settings["consultas"] and querier):
+        pages.add("conectar")
+    if who is not None and ROLE_REVIEWER in who.roles:
+        pages.add("revision")
+    return pages
+
+
 def page(request: Request, title: str, body: str, *, active: str = "", status: int = 200) -> HTMLResponse:
     who = user(request)
     setup = who is not None and configuring()
-    links = [] if setup else [("explore", "/explore", "Explorar"), ("informes", "/informes", "Informes"),
-                              ("consultas", "/consultas", "Consultas"), ("conectar", "/conectar", "Conectar tu IA")]
-    if who is not None and ROLE_REVIEWER in who.roles and not setup:
-        links.append(("revision", "/revision", "Revisión"))
+    shown = set() if setup else usable(who)
+    links = [link for link in (("explore", "/explore", "Explorar"), ("informes", "/informes", "Informes"),
+                               ("consultas", "/consultas", "Consultas"), ("conectar", "/conectar", "Conectar tu IA"),
+                               ("revision", "/revision", "Revisión")) if link[0] in shown]
     if who is not None and ROLE_ADMIN in who.roles:
         links.append(("admin", "/admin", "Administración"))
     nav = "".join(f'<a href="{href}"{" aria-current=page" if key == active else ""}>{label}</a>'
@@ -45,7 +62,7 @@ def page(request: Request, title: str, body: str, *, active: str = "", status: i
     account = ""
     if who is not None:
         local = ' <span class="tag">cuenta local</span>' if who.via == "local" else ""
-        account = (f'<span class="who">{escape(who.name or who.email)}{local}</span>'
+        account = (f'<a class="who" href="/perfil" title="Tu perfil y tus permisos">{escape(who.name or who.email)}{local}</a>'
                    '<a href="/auth/logout">Cerrar sesión</a>')
     if setup and ROLE_ADMIN not in who.roles:
         body = ('<p class="notice">Sofibot todavía se está configurando: en cuanto un administrador conecte los '
@@ -149,9 +166,9 @@ header .brand::before{content:"";width:22px;height:22px;background:""" + visual.
 header nav{display:flex;flex-wrap:wrap;gap:4px;flex:1;align-self:stretch}
 header nav a{display:flex;align-items:center;min-height:44px;color:#c3cbe0;text-decoration:none;padding:2px 12px 0;font-size:14px;font-weight:500;border-bottom:2px solid transparent}
 header nav a:hover,header .account a:hover{color:#fff}header nav a[aria-current]{color:#fff;border-bottom-color:#f0a261}
-header .account{display:flex;gap:16px;align-items:center;font-size:14px;padding:8px 0}header .account a{color:#c3cbe0}.who{color:#fff}header .tag{background:rgba(255,255,255,.14);color:#fff}
+header .account{display:flex;gap:16px;align-items:center;font-size:14px;padding:8px 0}header .account a{color:#c3cbe0}header .account a.who{color:#fff}header .tag{background:rgba(255,255,255,.14);color:#fff}
 main{padding:32px clamp(16px,3vw,48px) 64px}main p,main ul{max-width:90ch}main .notice{max-width:none}form.reject{display:flex;gap:8px;flex:1;min-width:260px;max-width:560px}
-.split{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:0 36px;align-items:start}.split .cards{grid-template-columns:1fr}@media (max-width:980px){.split{display:block}}
+.split{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:0 36px;align-items:start}.split .cards{grid-template-columns:1fr}.split.even{grid-template-columns:1fr 1fr}@media (max-width:980px){.split{display:block}}
 h1{font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-.01em;margin:4px 0 10px;color:var(--title)}
 h2{font-size:19px;font-weight:600;margin:32px 0 10px;color:var(--title)}h3{font-size:16px;font-weight:600;margin:18px 0 6px;color:var(--title)}
 h4{font-size:14px;margin:14px 0 4px}p{margin:6px 0 10px}.meta{color:var(--soft);font-size:13px}
@@ -229,6 +246,8 @@ ol.guide{list-style:none;counter-reset:g;padding:0;margin:8px 0}ol.guide>li{coun
 .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 24px;margin:16px 0}.roles div{display:flex;gap:12px;align-items:center}.roles p{margin:0}.roles b{color:var(--title);display:block}.roles .meta{display:block;line-height:1.35}
 .grants th b{display:block;color:var(--title);font-weight:600}.grants th .meta{font-weight:400;line-height:1.35}.grants .first{border-left:1px solid var(--line2)}.grants .group{color:var(--link);font-weight:600}
 .grants .lacks{color:var(--warm)}.grant{margin:6px 0 14px 24px}.grant .checks{margin:4px 0 0}
+.perms{list-style:none;padding:0;margin:8px 0 0}.perms li{display:flex;gap:14px;align-items:center;padding:12px 0;margin:0;border-bottom:1px solid var(--line)}.perms li:last-child{border:0}.perms p{flex:1;margin:0}.perms b{display:block;color:var(--title)}.perms .off{filter:grayscale(1);opacity:.65}.perms .tag{flex:none}
+.tables{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tables .tag{margin:0}
 code{overflow-wrap:anywhere}
 @media (max-width:760px){header{position:static;justify-content:space-between}header nav{order:3;flex:0 0 100%;min-width:0;flex-wrap:nowrap;overflow-x:auto}header nav a{white-space:nowrap}.who{max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs{flex-wrap:nowrap;overflow-x:auto}.tabgroup{flex:none;padding:0 8px}.tabgroup>div{flex-wrap:nowrap}.tabs a{white-space:nowrap;margin:0}}

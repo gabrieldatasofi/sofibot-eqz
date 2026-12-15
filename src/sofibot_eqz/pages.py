@@ -5,6 +5,7 @@
 - /informes    functionality 1: published reports the user may see (theirs marked) and their drafts
 - /consultas   functionality 2: a query form. The portal does not query the database: it forwards
                the user's request, with the user's own token, to the query service (consultas/)
+- /perfil      the signed-in person's own permissions: what they may do and which tables they see
 - /conectar    how to connect Claude or Codex to the two MCP servers, with a download; for a
                local account, also its personal token (the connectors cannot sign in with Microsoft)
 """
@@ -67,6 +68,7 @@ def explore(request: Request):
     if author and drafts.api_mode() != "off":
         report_actions.append('<a class="button" href="/informes#crear">Crear con tu IA</a>')
     if entra and ROLE_REVIEWER in roles:
+        drafts.collect()
         pending = sum(1 for d in drafts.list_drafts(who.tables(access.load())) if d["status"] == "submitted")
         report_actions.append(f'<a class="button" href="/revision">Revisar ({pending})</a>')
     if querier and query_url():
@@ -80,13 +82,64 @@ def explore(request: Request):
     else:
         query_card = '<p class="meta">Te falta el permiso «Consultar datos con IA». Pídelo a un administrador de Sofibot.</p>'
     greeting = f"Hola, {escape(who.name.split(' ')[0])}" if entra and who.name else "Explorar Sofibot"
-    body = f"""<div class="hello"><h1>{greeting}</h1><p>¿Qué quieres hacer hoy?</p></div>
+    body = f"""<div class="hello"><h1>{greeting}</h1><p>¿Qué quieres hacer hoy?{' <a href="/perfil">Ver mis permisos</a>' if entra else ""}</p></div>
 <div class="features">
 <article class="feature">{visual.CHARTS["bars"]}<h2>Informes</h2><p>Ábrelos en la web o en Excel, o crea uno nuevo con tu IA.</p>
 <div class="actions">{''.join(report_actions)}</div></article>
 <article class="feature{'' if querier and query_url() else ' off'}">{visual.CHARTS["line"]}<h2>Consultas</h2>{query_card}</article>
 </div>"""
     return ui.page(request, "Explorar", body, active="explore")
+
+
+# --- Profile ------------------------------------------------------------------------------
+
+ABILITIES = ((ROLE_AUTHOR, "spark", "Le pides informes a tu IA y los envías a revisión."),
+             (ROLE_REVIEWER, "check", "Compruebas los informes de otros y los publicas."),
+             (ROLE_QUERY, "search", "Preguntas a los datos de las tablas que puedes leer."),
+             (ROLE_ADMIN, "gear", "Gestionas usuarios, permisos y conexiones."))
+
+
+@router.get("/perfil", response_class=HTMLResponse)
+def profile_page(request: Request):
+    """Only the person's own permissions; they are changed in Administración."""
+    who = ui.user(request)
+    if who is None:
+        return RedirectResponse("/explore", 302)
+    permissions = access.load()
+    abilities = ""
+    for role, icon, text in ABILITIES:
+        has = role in who.roles
+        if has and role == ROLE_QUERY and not query_url():
+            text = "El servicio de consultas no está activado en esta instalación."
+        abilities += (f'<li{"" if has else " class=off"}>{ui.icon(icon)}<p><b>{escape(identity.FUNCTION_NAMES[role])}</b>'
+                      f'<span class="meta">{escape(text)}</span></p>'
+                      f'<span class="tag{" good" if has else ""}">{"Sí" if has else "No"}</span></li>')
+
+    def reading(name: str, tables: set[str]) -> str:
+        chips = ("Todas las tablas",) if access.ALL in tables else sorted(t.split(".", 1)[-1] for t in tables)
+        return (f'<li>{ui.icon("table")}<p><b>{escape(name)}</b><span class="tables">'
+                + ("".join(f'<span class="tag">{escape(t)}</span>' for t in chips) or '<span class="meta">Sin tablas todavía.</span>')
+                + "</span></p></li>")
+
+    if access.ALL in who.roles:
+        readings = reading("Acceso total", {access.ALL})
+    else:
+        readings = "".join(reading(role, permissions.get(role, set())) for role in sorted(who.roles)
+                           if role not in identity.FUNCTION_ROLES)
+    tables = access.granted(who.roles, permissions)
+    lacking = "" if tables else ui.notice("No puedes leer ninguna tabla, así que no verás informes ni datos. Pide a un "
+                                          "administrador de Sofibot un permiso de lectura.")
+    empty = '<p class="meta">No tienes ninguno.</p>'
+    how = "una cuenta local de Sofibot" if who.via == "local" else "tu cuenta de Microsoft"
+    edit = ('<div class="actions"><a class="button" href="/admin/usuarios">Gestionar usuarios</a></div>' if ROLE_ADMIN in who.roles else
+            '<p class="meta">¿Necesitas otro permiso? Pídeselo a un administrador de Sofibot.</p>')
+    body = f"""{ui.head(who.name or who.email, f"Entras con {how}: <b>{escape(who.email)}</b>.", "user", "cuentas")}
+{lacking}<div class="split even">
+<section class="panel"><h2>Permisos de funcionalidad</h2><p class="meta">Qué puedes hacer en Sofibot.</p><ul class="perms">{abilities}</ul></section>
+<section class="panel"><h2>Permisos de lectura de tablas</h2><p class="meta">Qué tablas de la base de datos puedes ver, en informes y consultas.</p>
+{f'<ul class="perms">{readings}</ul>' if readings else empty}</section></div>
+{edit}"""
+    return ui.page(request, "Tu perfil", body, active="perfil")
 
 
 # --- Reports (functionality 1) ------------------------------------------------------------
@@ -96,6 +149,13 @@ def visible_reports(request: Request, reports: list[dict] | None = None) -> list
     permissions = access.load() if user is not None else None
     reports = projects.built() if reports is None else reports
     return [report for report in reports if access.visible(user, report["tables"], permissions)]
+
+
+REVIEW_TAGS = {"submitted": "Pendiente de revisión", "rejected": "Rechazado en revisión"}
+REVIEW_NEW = {"submitted": "Aparecerá aquí cuando un revisor lo publique.",
+              "rejected": "Volverá a revisión cuando se corrija su código."}
+REVIEW_CHANGED = {"submitted": "Hay cambios pendientes de revisión: no se actualiza hasta que se publiquen.",
+                  "rejected": "Sus últimos cambios se han rechazado: no se actualiza hasta que se corrijan."}
 
 
 def build_button(request: Request, slug: str, label: str) -> str:
@@ -109,24 +169,32 @@ def build_button(request: Request, slug: str, label: str) -> str:
 @router.get("/dashboard", response_class=HTMLResponse)
 def reports_page(request: Request):
     who = ui.user(request)
+    drafts.collect()
     authors = {d["slug"]: {d.get("created_by"), d.get("submitted_by")} for d in drafts.list_drafts()}
     cards = []
     ok, message = BUILD_RESULTS.get(request.query_params.get("resultado", ""), (False, ""))
     for report in visible_reports(request, projects.pending()):
+        if state := drafts.review_state(report["slug"]):
+            cards.append(f'<article class="card"><h3>{escape(report["name"])}<span class="tag">{REVIEW_TAGS[state]}</span></h3>'
+                         f'<p>{escape(report["description"])}</p><p class="meta">{REVIEW_NEW[state]}</p></article>')
+            continue
         cards.append(f'<article class="card"><h3>{escape(report["name"])}<span class="tag">Pendiente de generar</span></h3>'
                      f'<p>{escape(report["description"])}</p><p class="meta">Todavía no se ha generado.</p>'
                      f'<div class="actions">{build_button(request, report["slug"], "Generar ahora")}</div></article>')
     for report in visible_reports(request):
         mine = who is not None and who.email in authors.get(report["slug"], set())
+        state = None
         links = [f'<a class="button primary" href="{escape(report["html"])}">Ver informe</a>'] if report["html"] else []
         links += [f'<a class="button" href="{escape(url)}" download>Excel · {escape(url.rsplit("/", 1)[-1])}</a>'
                   for url in report["excel"]]
         if report["slug"] in projects.projects():
-            links.append(build_button(request, report["slug"], "Actualizar ahora"))
+            state = drafts.review_state(report["slug"])
+            if state is None:
+                links.append(build_button(request, report["slug"], "Actualizar ahora"))
         built = datetime.fromtimestamp(report["built_at"]).strftime("%d/%m/%Y %H:%M")
         tag = '<span class="tag mine">Mío</span>' if mine else ""
         cards.append(f'<article class="card"><h3>{escape(report["name"])}{tag}</h3>'
-                     f'<p>{escape(report["description"])}</p><p class="meta">Actualizado {built}</p>'
+                     f'<p>{escape(report["description"])}</p><p class="meta">Actualizado {built}{f". {REVIEW_CHANGED[state]}" if state else ""}</p>'
                      f'<div class="actions">{"".join(links)}</div></article>')
     if cards:
         listing = f'<div class="cards">{"".join(cards)}</div>'
@@ -149,6 +217,7 @@ BUILD_RESULTS = {
     "generado": (True, "Informe generado: ya puedes abrirlo."),
     "ocupado": (False, "Se está generando otro informe: vuelve a intentarlo en unos minutos."),
     "fallo": (False, "No se ha podido generar el informe. Un administrador puede ver el motivo en el log de Sofibot."),
+    "revision": (False, "Ese informe está pendiente de revisión: se generará cuando un revisor lo publique."),
     "sin-acceso": (False, "No tienes acceso a ese informe."),
 }
 
@@ -177,6 +246,8 @@ async def build_report(slug: str, request: Request):
             projects.build(slug)
             log.info("Built %s (portal, by %s) in %.1f s", slug, who.email if who else "-", time.monotonic() - started)
             return "generado"
+        except projects.NeedsReview:
+            return "revision"
         except Exception:
             # Details stay in the server log: they can include values computed from real data.
             log.exception("Build failed: %s (portal, by %s)", slug, who.email if who else "-")
@@ -510,7 +581,7 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
 <ol class="guide"><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a>
 (descarga la extensión de Sofibot, con la dirección de esta instalación)</li>
 <li>Haz <b>doble clic</b> en el fichero descargado (<code>sofibot-informes.mcpb</code>). Claude Desktop se abre y
-muestra la extensión: pulsa <b>Instalar</b>.</li>
+muestra la extensión: pulsa <b>Instalar</b>. <a href="#no-se-abre">¿No se abre?</a></li>
 <li>Se abre el navegador en Sofibot: entra con tu cuenta{"" if mcp_informes.auto_authorize() else " y pulsa <b>Autorizar</b>"}.
 Ya está: no tendrás que repetirlo.</li></ol>
 <p class="meta">Si las herramientas de Sofibot no aparecen en Claude después de autorizar, cierra Claude Desktop
@@ -546,7 +617,7 @@ Anthropic, no desde tu equipo.</p>
 <p><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a></p>
 <ol class="guide"><li>Abre el fichero que se descarga (en la barra de descargas del navegador).</li>
 <li>Claude Desktop pregunta si quieres instalar Sofibot: pulsa <b>Instalar</b>.</li>
-<li>{last}</li></ol></div>
+<li>{last}</li></ol>{NOT_OPENING}</div>
 """
         intro = quick + f"""<h2>¿Qué IA usas?</h2><div class="cards">{cards}</div>
 <h2>Los pasos de cada una</h2>"""
@@ -559,9 +630,10 @@ Anthropic, no desde tu equipo.</p>
         steps = f"<h2>2 · Conectar</h2>{installed}"
     manual_html = "" if local else ui.fold("Configuración manual (avanzado)", where + blocks, name="gear", open=not exe and not direct)
     author = settings["informes"] and (who is None or ROLE_AUTHOR in who.roles)
+    audience = WHO_FOR if author and direct else ""
     ask_data = f'<p class="ask">{ui.svg("chat")}<em>«¿Qué puedo consultar en Sofibot?»</em></p>' if queries else ""
     body = f"""{ui.head("Conectar tu IA", f"Usa Sofibot desde la IA con la que ya trabajas para {escape(' y '.join(mine))}.", "spark", "ia")}
-{intro}
+{audience}{intro}
 {steps}
 {manual_html}
 <h2 id="informes">Ya conectada: pide tu primer {"informe" if author else "dato"}</h2>
@@ -569,6 +641,34 @@ Anthropic, no desde tu equipo.</p>
 <p class="meta">{"Al consultar datos, los resultados llegan al proveedor de tu IA: ú" if queries else "Ú"}sala solo con la cuenta
 de IA que autorice la empresa.</p>"""
     return ui.page(request, "Conectar tu IA", body, active="conectar")
+
+
+# Windows may have no program for .mcpb files even with Claude Desktop installed: then it offers Notepad.
+# The other two ways are Claude's own (claude.com/docs/connectors/building/mcpb).
+NOT_OPENING = ui.fold("¿No se abre Claude Desktop, o Windows pregunta con qué abrir el fichero?", """
+<p>No elijas el Bloc de notas ni Word: cierra esa ventana e instálalo desde Claude Desktop.</p>
+<ol class="guide"><li>Abre <b>Claude Desktop</b> desde el menú Inicio.</li>
+<li><b>Arrastra</b> el fichero <code>sofibot-informes.mcpb</code> desde la carpeta Descargas hasta la ventana de Claude.</li>
+<li>Pulsa <b>Instalar</b>. Se abre Sofibot para que entres con tu cuenta.</li></ol>
+<p><b>¿Arrastrarlo no hace nada?</b> En Claude Desktop, abre <b>Configuración → Extensiones → Configuración avanzada →
+Instalar extensión…</b> (en inglés, <i>Settings → Extensions → Advanced settings → Install Extension…</i>) y elige el fichero.</p>
+<p class="meta">Si la ventana de instalación se cierra sola, actualiza Claude Desktop y repítelo. Si tu empresa administra
+Claude, puede que un administrador tenga que permitir las extensiones.</p>""", name="info", id="no-se-abre")
+
+
+# The repository already has the connection: .mcp.json and .claude/settings.json (Claude Code), .codex/config.toml.
+WHO_FOR = f"""<div class="split even"><section class="panel">{ui.icon("user")}<h2>Usas Sofibot desde el navegador</h2>
+<p><b>Esta página es para ti.</b> Conecta tu IA una sola vez con los pasos de abajo. No hace falta saber programar.</p></section>
+<section class="panel">{ui.icon("code")}<h2>Desarrollador o administrador de sistemas con el código del proyecto</h2>
+<p><b>No necesitas estos pasos.</b> Abre Claude Code o Codex en la carpeta del proyecto y pídele el informe. Pasará por
+<b>Revisión</b> antes de publicarse, igual que los demás.</p>
+<details><summary>¿Y si quiero usar la conexión con Sofibot?</summary><p>Ya viene configurada en el proyecto, para un Sofibot
+abierto en <code>http://localhost:8080</code>. Solo falta iniciar sesión:</p>
+<ul><li><b>Claude Code:</b> si al abrir la carpeta lo pregunta, pulsa <b>Trust workspace</b>. Después escribe <code>/mcp</code>, elige
+<b>sofibot-informes</b> y pulsa <b>Authenticate</b>.</li>
+<li><b>Codex:</b> ejecuta <code>codex mcp login sofibot-informes</code> en esa carpeta.</li></ul>
+<p class="meta">Así el informe queda registrado a tu nombre.</p></details></section></div>
+"""
 
 
 def direct_available(who) -> bool:
@@ -588,8 +688,7 @@ def direct_section(request: Request, who) -> str:
 <pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre></li>
 <li>En Claude Code, escribe <code>/mcp</code>, elige <b>sofibot-informes</b> y pulsa <b>Authenticate</b>.</li>
 <li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>. No tendrás que repetirlo.</li></ol>
-<p class="meta">¿Trabajas en la carpeta del repositorio de Sofibot? Sáltate el paso 1: ya viene configurado. Al abrir
-Claude Code allí la primera vez, pulsa <b>Trust workspace</b>.</p>"""
+"""
     codex = f"""<ol class="guide"><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
 <pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>
 <li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre></li>

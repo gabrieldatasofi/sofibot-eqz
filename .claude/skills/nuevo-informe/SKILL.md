@@ -89,12 +89,11 @@ Check that the file compiles (reads no data):
 ## 5. Hand over
 
 Summarise in 3 to 5 lines what the report shows, which Gold tables and columns it reads,
-and the outputs (page, Excel sheets). Then tell the user to build and review it:
+and the outputs (page, Excel sheets). Then tell the user that the report is waiting in the
+portal, in **Revisión** (Sofibot sends it there by itself): a reviewer generates the preview and
+publishes it. Until then it is not built and nobody sees it in Informes; any later change to its
+files needs a new review.
 
-```bash
-docker compose run --rm sofibot sofibot build <slug>
-```
-
-Do not run the build yourself against a client database. If it fails, ask the user for
+Never run `sofibot publish`, `sofibot build` or the preview yourself: they are a person's steps. If it fails, ask the user for
 the error message **without data values** (the Python traceback and the SQL Server error
 number are enough) and fix the code.

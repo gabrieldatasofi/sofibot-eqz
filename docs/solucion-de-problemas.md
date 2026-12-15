@@ -25,6 +25,7 @@ firewall de Windows permite conexiones al puerto 1433 desde la red de Docker.
 | Mensaje | Causa | Solución |
 |---|---|---|
 | `Report project not found` | La carpeta no está en `reports/` o le falta `report.json` o `generate.py` | `sofibot list` |
+| `pendiente de revisión` | El código es nuevo o ha cambiado y nadie lo ha publicado | Publicarlo en **Revisión**, o `sofibot publish <informe>` tras leer el código |
 | `slug must be ... equal to the folder name` | El `slug` de `report.json` no coincide con la carpeta | Igualarlos |
 | `generate.py failed with exit code 1` | Error en el código del informe | La traza de Python aparece justo encima del mensaje |
 | `Invalid object name 'gold.x'` (208) | La tabla no existe o tiene otro nombre | Ver `reports/gold_schema.json` |
