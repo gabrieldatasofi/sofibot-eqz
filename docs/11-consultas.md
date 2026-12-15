@@ -83,7 +83,7 @@ el esquema (funcionalidad 1) y lo revisa una persona.
    `@login = N'sofibot_consultas'` (otra contraseña). Es de solo lectura, como el del portal,
    pero separado: se puede revocar o limitar sin tocar los informes.
 2. **Rol `Sofibot.Consultas`** en Administración → Usuarios y la API expuesta en Entra ID
-   ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md#roles-de-las-funcionalidades)).
+   ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md#permisos-de-funcionalidad)).
 3. **Configuración propia**: `cp .env.consultas.example .env.consultas` y rellenarlo
    (servidor, login del paso 1, `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`).
 4. **El catálogo**: `reports/catalogo.json`, comprobado con `sofibot catalog`.

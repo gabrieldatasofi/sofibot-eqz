@@ -44,7 +44,7 @@ def test_query_service_needs_its_own_login():
     assert problems == []
 
 
-def test_cli_exit_code_and_output(monkeypatch, capsys):
+def test_cli_exit_code_and_output(folders, monkeypatch, capsys):  # folders: never the real ajustes/
     for name in list(SECRETS) + ["SOFIBOT_AUTH", "SOFIBOT_VIEWER_PASSWORD", "SOFIBOT_CODE_API", "SOFIBOT_API_TOKEN"]:
         monkeypatch.delenv(name, raising=False)
     for name, value in SECRETS.items():

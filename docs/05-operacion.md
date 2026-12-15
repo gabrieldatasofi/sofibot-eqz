@@ -109,6 +109,7 @@ queda en el log. Los errores de un build no se muestran en el portal ni en la AP
 |---|---|
 | `reports/` | Copia de la carpeta, o mejor un repositorio git |
 | `.env`, `.env.consultas` | Copia en un gestor de secretos |
+| `acceso/`, `ajustes/` | Copia de las dos, en sitios distintos: `acceso/` tiene la clave que descifra las contraseñas de `ajustes/` ([06](06-seguridad.md#credenciales)) |
 | `reports/.borradores/`, `consultas/` | Copia de la carpeta: borradores y registros de quién hizo qué |
 | `output/` | No hace falta: `sofibot build --all` lo regenera |
 

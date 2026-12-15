@@ -60,16 +60,19 @@ def api_mode(env=os.environ) -> str:
     local account, from Sofibot; both are accepted in either mode), off, or token (one shared
     SOFIBOT_API_TOKEN, for tests: nobody knows who did what).
 
-    Unset: on (local) when each person signs in (SOFIBOT_AUTH=entra or local), so that the portal's
+    Unset: on (local) when each person signs in (SOFIBOT_AUTH=entra or local, or unset: local), so that the portal's
     MCP server works out of the box for the users with the author role; token with a shared token;
     off otherwise."""
     value = env.get("SOFIBOT_CODE_API", "").strip().lower()
     if not value:
         if env.get("SOFIBOT_API_TOKEN"):
             return "token"
-        from .auth import PER_USER
+        from .auth import per_user
 
-        return "local" if env.get("SOFIBOT_AUTH", "").strip().lower() in PER_USER else "off"
+        try:
+            return "local" if per_user(env) else "off"
+        except RuntimeError:  # SOFIBOT_AUTH is not valid: the portal says so when it starts
+            return "off"
     if value not in API_MODES:
         raise DraftError(f"SOFIBOT_CODE_API must be one of {', '.join(API_MODES)}", 503)
     return value

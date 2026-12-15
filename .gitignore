@@ -24,18 +24,28 @@ ajustes/
 
 # Accesos (docs/09-inicio-sesion-entra.md). usuarios.json tiene correos de personas y
 # permisos.json depende de las tablas de cada instalación: no van en git (plantillas:
-# acceso/*.example.json). acceso/cuentas-locales.json sí va: la cuenta de pruebas supersofi,
-# acordada con EQZ (solo hash y roles). Copias que guarda la administración en cada cambio.
+# acceso/*.example.json). Las cuentas locales tampoco: cada instalación crea su administrador
+# en la pantalla de bienvenida. Copias que guarda la administración en cada cambio.
 usuarios.json
 /acceso/permisos.json
+/acceso/cuentas-locales.json
 # Clave de los tokens de Sofibot, generada por el portal si SOFIBOT_LOCAL_SECRET está vacía.
 /acceso/.clave-tokens
+# Clave que cifra las contraseñas guardadas en ajustes/ (sealed.py).
+/acceso/.clave-ajustes
+# Código de un solo uso del primer arranque (primer_arranque.py): se borra al usarlo.
+/acceso/.codigo-inicial
+/acceso/.inicio-entra
 # Cuentas con TOTP: guardan el secreto de cada app de autenticación (basta para generar códigos).
 /acceso/cuentas-totp.json
 .copias/
 
 # Registro del servicio de consultas (docs/11-consultas.md)
 /consultas/
+
+# Lo propio de cada instalación: el contrato de esquema (gold_schema.json) y sus informes.
+/reports/*
+!/reports/.gitkeep
 
 # Informes generados y ficheros de datos: nunca en git.
 output/*

@@ -30,7 +30,6 @@ comandos de los dos. Tiempo aproximado: 20 minutos, más lo que tarde el DBA en 
 |---|---|
 | `sofibot-eqz-<versión>.tar.gz` | El paquete de instalación: `compose.yaml`, plantillas de configuración, `Caddyfile`, el script SQL para el DBA (`sql/crear-login-lectura.sql`), las plantillas de secretos para producción (`secretos.env.example`), la documentación, `INSTALAR-CON-IA.md` y las reglas para asistentes de IA. **No contiene el código del programa**, que va dentro de la imagen |
 | Un usuario de GitHub y un **token de solo lectura** | Descargar la imagen del registro privado de Datasofi (`ghcr.io`). Solo permite descargar |
-| La contraseña de **`supersofi`**, aparte | La cuenta de pruebas que ya viene en el paquete (`acceso/cuentas-locales.json`, solo su *hash*): entra con usuario y contraseña, sin Entra ID, con todos los roles |
 
 El `compose.yaml` del paquete apunta a la versión exacta de la imagen por su huella
 (`@sha256:…`): aunque alguien publicara otra imagen con el mismo nombre, vuestro servidor
@@ -209,17 +208,14 @@ la carpeta.
 
 ## Después de arrancar
 
-Sofibot ya funciona en el propio equipo. Para empezar a probar, entrad en el portal con la
-cuenta de pruebas **`supersofi`** (usuario y contraseña, sin Microsoft): tiene todos los roles
-y todas las tablas. Con `SOFIBOT_AUTH=local` en `.env` no hace falta configurar Entra ID; para
-que sus conectores de Claude o Codex y la página Consultas funcionen, rellenad también
-`SOFIBOT_LOCAL_SECRET` (en `.env` y `.env.consultas`, el mismo valor). Detalle:
-[09 · Cuentas locales](09-inicio-sesion-entra.md#cuentas-locales-sin-entra-id).
+Sofibot ya funciona en el propio equipo. Al abrir el portal por primera vez sale **Bienvenido a
+Sofibot**: con el código de configuración inicial, que está en el registro del servidor
+(`docker compose logs sofibot`), creáis el primer administrador con usuario y contraseña, con
+código del móvil o con vuestra cuenta de Microsoft. El paquete no trae ninguna cuenta creada.
+Detalle: [09 · Primer arranque](09-inicio-sesion-entra.md#primer-arranque-el-administrador-desde-el-navegador).
 
-No hace falta tener todo `.env` relleno para entrar: con `SOFIBOT_AUTH=local` (o `entra`) y
-`supersofi`, el portal arranca aunque falten SQL Server o Entra ID, y **Administración →
-Pendiente de configurar** dice qué falta y cómo completarlo
-([Empezar con lo mínimo](09-inicio-sesion-entra.md#empezar-con-lo-mínimo-solo-una-cuenta-local)).
+No hace falta tener `.env` relleno para entrar: el portal arranca aunque falten SQL Server o
+Entra ID, y **Administración → Primeros pasos** dice qué falta y lleva a completarlo.
 Desde otro equipo, abridlo por HTTPS o con un túnel SSH a `localhost`: por `http://dirección` el
 navegador no guarda la sesión.
 
@@ -246,11 +242,8 @@ Datasofi os entrega el paquete de la versión nueva:
 
 1. Descomprimidlo en otra carpeta y copiad **solo** su `compose.yaml` encima del vuestro
    (y `docs/`, si queréis la documentación nueva). **No toquéis** `.env`, `.env.consultas`,
-   `reports/`, `output/`, `acceso/`, `consultas/` ni `caddy/certs/`: son vuestros. Única
-   excepción, al pasar de una versión sin cuentas locales (0.2.1 o anterior) a la 0.2.2: si
-   vuestra `acceso/` no tiene `cuentas-locales.json`, copiad el del paquete para tener
-   `supersofi`.
-   Las cuentas con TOTP (0.2.3) no vienen en el paquete: se crean en vuestra instalación
+   `reports/`, `output/`, `acceso/`, `consultas/` ni `caddy/certs/`: son vuestros.
+   El paquete no trae cuentas: las locales, con o sin TOTP, se crean en vuestra instalación
    ([09 · Cuentas locales con TOTP](09-inicio-sesion-entra.md#cuentas-locales-con-totp-contraseña-y-código-del-móvil)).
 2. Descargad y arrancad:
 

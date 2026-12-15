@@ -26,13 +26,15 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, access, admin, auth, config, drafts, identity, mcp_informes, pages, projects, review, settings_check
+from . import __version__, access, admin, auth, config, drafts, identity, mcp_informes, pages, portal_settings, primer_arranque, projects, review, sealed, settings_check
 from .db import Gold
 from .identity import ROLE_AUTHOR, Identity
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("sofibot")
 build_lock = projects.BUILD_LOCK
+# Settings saved from Administración (Entra ID) win over .env from the start.
+portal_settings.apply()
 config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # The slim image has no system MIME table: without this, Excel files are served as octet-stream.
 mimetypes.add_type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx")
@@ -80,6 +82,8 @@ def scheduler(times: list[tuple[int, int]]) -> None:
 async def lifespan(_app):
     sign_in = auth.check_settings()
     log.info("Portal sign-in: %s", sign_in)
+    if changed := sealed.seal_saved():
+        log.info("Secrets saved without encryption by an earlier version, now encrypted: %s", ", ".join(changed))
     if missing := settings_check.sql_missing():
         log.warning("SQL Server is not configured yet (%s): the portal works, reports cannot be built. "
                     "An administrator sees what is missing in Administración.", ", ".join(missing))
@@ -101,6 +105,7 @@ async def lifespan(_app):
                          identity.GENERATED_SECRET)
         except OSError as exc:
             log.warning("Cannot write the key for Sofibot's tokens in acceso/ (%s): set SOFIBOT_LOCAL_SECRET", exc)
+        primer_arranque.startup()
         if mcp_informes.enabled():
             log.info("MCP server for writing reports at %s (sign-in with Sofibot)", mcp_informes.PATH)
     times = schedule_times()
@@ -150,6 +155,7 @@ app.add_middleware(
     max_age=int(float(os.environ.get("SOFIBOT_SESSION_HOURS", "8")) * 3600), same_site="lax", https_only=True,
 )
 app.include_router(auth.router)
+app.include_router(primer_arranque.router)
 
 
 def require_admin(request: Request) -> None:

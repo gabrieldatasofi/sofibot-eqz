@@ -25,6 +25,11 @@ router = APIRouter(prefix="/revision")
 STATUS = {"draft": "En edición", "submitted": "Enviado a revisión", "published": "Publicado", "rejected": "Rechazado"}
 
 
+def tag(status: str) -> str:
+    css = {"submitted": " mine", "published": " good"}.get(status, "")
+    return f'<span class="tag{css}">{escape(STATUS.get(status, status))}</span>'
+
+
 def reviewer(request: Request) -> tuple[Identity, set[str] | None]:
     if not auth.per_user():
         raise HTTPException(404, "Not found")
@@ -52,7 +57,7 @@ async def form(request: Request) -> dict[str, str]:
 
 
 def refused(exc: HTTPException) -> HTMLResponse:
-    messages = {403: ("Sin permiso", "Tu usuario no tiene el rol de revisor de informes (Sofibot.Revisor)."),
+    messages = {403: ("Sin permiso", "Te falta el permiso «Revisar informes». Pídelo a un administrador de Sofibot."),
                 404: ("No encontrado", "La revisión de informes necesita el inicio de sesión con Entra ID.")}
     title, message = messages.get(exc.status_code, ("No se ha podido hacer", str(exc.detail)))
     if exc.status_code == 404 and "Draft" in str(exc.detail):
@@ -70,12 +75,14 @@ def index(request: Request):
     found = sorted(drafts.list_drafts(tables), key=lambda d: (d["status"] != "submitted", d.get("updated_at", "")))
     for draft in found:
         rows.append(f'<tr><td><a href="/revision/{quote(draft["slug"], safe="")}">{escape(draft["name"] or draft["slug"])}</a></td>'
-                    f'<td>{escape(STATUS.get(draft["status"], draft["status"]))}</td>'
+                    f'<td>{tag(draft["status"])}</td>'
                     f'<td>{escape(draft.get("submitted_by") or draft.get("created_by") or "")}</td>'
                     f'<td>{escape(when(draft.get("updated_at")))}</td></tr>')
-    table = ("<table><tr><th>Informe</th><th>Estado</th><th>Autor</th><th>Último cambio</th></tr>"
-             + "".join(rows) + "</table>") if rows else "<p>No hay borradores de informes sobre tus tablas.</p>"
-    return ui.page(request, "Revisión de informes", f"<h1>Borradores de informes</h1>{table}", active="revision")
+    table = ("<div class='scroll'><table><tr><th>Informe</th><th>Estado</th><th>Autor</th><th>Último cambio</th></tr>"
+             + "".join(rows) + "</table></div>") if rows else ui.empty(
+                 "check", "No hay borradores que revisar", "Cuando un autor envíe un informe sobre tus tablas, aparecerá aquí.")
+    return ui.page(request, "Revisión de informes", ui.head(
+        "Revisión de informes", "Comprueba cada borrador con su vista previa y publícalo.", "eye", "revision") + table, active="revision")
 
 
 @router.get("/{slug}", response_class=HTMLResponse)
@@ -89,9 +96,8 @@ def detail(slug: str, request: Request, mensaje: str = ""):
         return refused(HTTPException(exc.status, str(exc)))
     token = csrf_token(request)
     status = draft["status"]
-    parts = [f'<h1>{escape(draft["name"] or slug)}</h1><p class="meta">{escape(draft.get("description", ""))}</p>',
-             f'<p><b>Estado:</b> {escape(STATUS.get(status, status))} · <b>Tablas:</b> '
-             f'{escape(", ".join(draft.get("tables", [])))}</p>']
+    parts = [ui.head(draft["name"] or slug, f'{escape(draft.get("description", ""))} {tag(status)}', "report"),
+             f'<p class="meta">Tablas: {escape(", ".join(draft.get("tables", [])))}</p>']
     if mensaje:
         parts.append(f'<p class="notice">{escape(mensaje)}</p>')
     if draft.get("comment"):
@@ -108,24 +114,26 @@ def detail(slug: str, request: Request, mensaje: str = ""):
                        '<input name="comment" maxlength="2000" placeholder="Qué hay que cambiar" required>'
                        '<button>Rechazar</button></form>')
         parts.append(f'<div class="actions">{"".join(actions)}</div>')
-        parts.append('<p class="meta">La vista previa ejecuta el informe contra la base de datos, como un build, '
-                     'y solo la ven los revisores. Al publicar, esa vista previa pasa a ser el informe del portal; '
-                     'sin vista previa, se genera en el siguiente build programado.</p>')
+        parts.append(ui.fold("Qué hacen la vista previa y Publicar", "<ul><li>La vista previa genera el informe con los datos "
+                             "reales. Solo la ven los revisores.</li><li>Al publicar, esa vista previa pasa a ser el informe "
+                             "del portal. Sin vista previa, el informe se genera al publicar.</li></ul>"))
     failure = drafts.preview_error(slug) if status == "submitted" else None
     if failure:
         parts.append('<h2>Error de la vista previa</h2><p class="meta">Solo lo ven los revisores: puede contener '
                      'valores reales. Para que el autor lo corrija, recházalo con un comentario que describa el error '
                      '(tipo y mensaje, por ejemplo la última línea) <b>sin copiar valores de datos</b>.</p>'
                      f"<pre>{escape(failure)}</pre>")
+    files = []
     for name in draft.get("files", []):
         try:
             code = drafts.read_file(slug, name, tables)["content"]
         except drafts.DraftError:
             continue
-        parts.append(f"<h2>{escape(name)}</h2><pre>{escape(code)}</pre>")
+        files.append(ui.fold(name, f"<pre>{escape(code)}</pre>", name="code"))
+    parts.append(f"<h2>Código del informe</h2>{''.join(files)}" if files else "")
     events = "".join(f'<li>{escape(when(e["at"]))} · {escape(e["who"])} · {escape(e["operation"])}'
                      f'{" · " + escape(e["detail"]) if e["detail"] else ""}</li>' for e in draft.get("history", []))
-    parts.append(f"<h2>Historial</h2><ul>{events or '<li>Sin eventos</li>'}</ul>")
+    parts.append(ui.fold("Historial", f"<ul>{events or '<li>Sin eventos</li>'}</ul>"))
     return ui.page(request, f"{draft['name'] or slug} · Revisión", "".join(parts), active="revision")
 
 

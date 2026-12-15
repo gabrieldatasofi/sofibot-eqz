@@ -211,11 +211,11 @@ def test_cli_totp_needs_a_totp_account(folders):
     assert cli.main(["local-account", "totp", "solo.clave"]) == 1
 
 
-# --- From the portal (SOFIBOT_LOCAL_ACCOUNTS_WEB=1): temporary password, activated by its owner ----
+# --- From the portal (on by default): temporary password, activated by its owner ----
 
 @pytest.fixture
 def web(local_portal, monkeypatch):
-    monkeypatch.setenv("SOFIBOT_LOCAL_ACCOUNTS_WEB", "1")
+    monkeypatch.delenv("SOFIBOT_LOCAL_ACCOUNTS_WEB", raising=False)
     local_sign_in(local_portal)  # sofibot.admin: full access
     return local_portal
 
@@ -262,7 +262,7 @@ def activate(client, name, temporary, password="mi-contraseña-nueva", code=None
 
 def test_portal_creates_an_account_its_owner_activates(web):
     page = web.get("/admin/cuentas").text
-    assert "Nueva cuenta con TOTP" in page and "acceso total" in page and "<svg" not in page
+    assert "Nueva cuenta con TOTP" in page and "acceso total" in page and 'class="qr"' not in page
     temporary = create(web, nombre="Gabriel")
     account = access.read_totp_accounts()["gabri"]
     assert account["totp"] is None and access.pending(account) and identity.full_access(account["roles"])
@@ -273,7 +273,7 @@ def test_portal_creates_an_account_its_owner_activates(web):
     assert local_sign_in(owner, "gabri", password=temporary).headers["location"] == "/auth/activar"
     assert owner.get("/explore").status_code == 302  # nothing else until it is activated
     page = owner.get("/auth/activar").text
-    assert "<svg" in page and "Activa tu cuenta" in page  # the QR code: only its owner sees it
+    assert 'class="qr"' in page and "Activa tu cuenta" in page  # the QR code: only its owner sees it
     # "Generar contraseña": made in the browser, never sent by the server
     assert "Generar contraseña" in page and "crypto.getRandomValues" in page and 'id="valor"></code>' in page
     response, secret = activate(owner, "gabri", temporary)
@@ -366,7 +366,14 @@ def test_cli_activates_a_pending_account_directly(web, monkeypatch, capsys):
     assert account["totp"] == other and not access.pending(account)
 
 
-def test_portal_creation_is_off_by_default(local_portal):
+def test_new_accounts_do_not_get_full_access_unless_chosen(web):
+    page = web.get("/admin/cuentas").text
+    assert 'value="roles" checked' in page and 'value="total" checked' not in page
+
+
+@pytest.mark.parametrize("value", ["0", "no", "quizas"])
+def test_portal_creation_can_be_turned_off(local_portal, monkeypatch, value):
+    monkeypatch.setenv("SOFIBOT_LOCAL_ACCOUNTS_WEB", value)
     local_sign_in(local_portal)
     page = local_portal.get("/admin/cuentas").text
     assert "Nueva cuenta con TOTP" not in page and "SOFIBOT_LOCAL_ACCOUNTS_WEB" in page

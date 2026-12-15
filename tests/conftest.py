@@ -6,6 +6,27 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 
+_REAL = {}
+
+
+@pytest.fixture(autouse=True)
+def connected(monkeypatch):
+    """Most tests are about an installation whose data is already connected: the full menu.
+    Tests of the setup phase use the `configuring` fixture instead."""
+    from sofibot_eqz import ui
+
+    _REAL.setdefault("configuring", ui.configuring)
+    monkeypatch.setattr(ui, "configuring", lambda: False)
+
+
+@pytest.fixture
+def configuring(monkeypatch):
+    """The real check: menu limited to Administración until SQL Server, contract and permissions."""
+    from sofibot_eqz import ui
+
+    monkeypatch.setattr(ui, "configuring", _REAL["configuring"])
+
+
 @pytest.fixture
 def folders(tmp_path, monkeypatch):
     from sofibot_eqz import config

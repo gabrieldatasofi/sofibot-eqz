@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from sofibot_eqz import auth, config, drafts, identity, pages
+from sofibot_eqz import access, auth, config, drafts, identity, pages
 from test_access import ENTRA, built_report, sign_in
 
 CONTRACT = {"schema": "gold", "generated_at": "2026-11-01T00:00:00+00:00", "tables": {
@@ -36,7 +36,7 @@ def test_landing_then_explore(portal, monkeypatch):
     sign_in(portal, monkeypatch, ["Ventas"])
     assert portal.get("/").headers["location"] == "/explore"
     page = portal.get("/explore").text
-    assert "Ver informes (1)" in page and "rol de consultas" in page.replace("no está activado", "rol de consultas")
+    assert "Ver informes (1)" in page and "Consultar datos con IA" in page.replace("no está activado", "Consultar datos con IA")
     assert "Administración" not in page and "Revisión" not in page
 
 
@@ -74,7 +74,7 @@ def test_queries_page_forwards_with_the_users_token(portal, monkeypatch):
 
     monkeypatch.setattr(pages, "call_query_service", fake)
     sign_in(portal, monkeypatch, ["Ventas"])
-    assert "rol de consultas" in portal.get("/consultas").text
+    assert "Consultar datos con IA" in portal.get("/consultas").text
     portal.cookies.clear()
     sign_in(portal, monkeypatch, ["Ventas", identity.ROLE_QUERY])
     assert "ha caducado" in portal.get("/consultas").text     # the fake sign-in returns no API token
@@ -192,7 +192,7 @@ def test_admin_edits_permissions(admin, folders):
     assert deleted.status_code == 303
     assert list(json.loads((folders / "acceso" / "permisos.json").read_text())["roles"]) == ["Ventas"]
     function_role = admin.post("/admin/permisos", data={**data, "role1": identity.ROLE_AUTHOR})
-    assert "rol de funcionalidad" in admin.get(function_role.headers["location"]).text
+    assert "permiso de funcionalidad" in admin.get(function_role.headers["location"]).text
 
 
 def test_admin_documentation(admin):
@@ -274,3 +274,14 @@ def test_anyone_who_can_see_a_report_can_build_it_from_the_portal(portal, folder
     assert failed.headers["location"] == "/informes?resultado=fallo"
     assert "123" not in portal.get(failed.headers["location"]).text  # error details only in the server log
     assert "Esto no es un mensaje" not in portal.get("/informes?resultado=Esto no es un mensaje").text
+
+
+def test_users_page_separates_what_they_do_from_the_tables_they_see(admin):
+    """The two kinds of permission are two titled groups; a person with only the first is pointed out."""
+    access.save_permissions({"Supreme": ["gold.ventas"]})
+    access.save_users({"ana@empresa.test": ["Sofibot.Admin"], "leo@empresa.test": ["Sofibot.Autor"], "eva@empresa.test": ["Sofibot.Autor", "Supreme"]})
+    page = admin.get("/admin/usuarios").text
+    functions, reading = page.index("Permisos de funcionalidad</th>"), page.index("Permisos de lectura de tablas</th>")
+    assert functions < reading < page.index("<b>Crear informes</b>") < page.index("<b>Supreme</b>")
+    assert '<b>Supreme</b><span class="meta">ventas</span>' in page and ">Autor<" not in page
+    assert page.count("Ninguna: le falta un permiso de lectura") == 1

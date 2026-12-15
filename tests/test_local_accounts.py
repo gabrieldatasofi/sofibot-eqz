@@ -89,7 +89,7 @@ def test_local_mode_signs_in_with_user_and_password(local_portal):
     assert landing.status_code == 200 and "Iniciar sesión con Microsoft" not in landing.text
     assert local_portal.get("/explore").headers["location"].startswith("/auth/login")
     form = local_portal.get("/auth/login")
-    assert 'name="contrasena"' in form.text and "Microsoft" not in form.text
+    assert 'name="contrasena"' in form.text and "/auth/microsoft" not in form.text
     assert local_sign_in(local_portal, password="mal").headers["location"].endswith("error=1")
     assert local_portal.get("/explore").status_code == 302
     response = local_sign_in(local_portal)
@@ -170,10 +170,14 @@ def test_entra_not_configured_yet_lets_local_accounts_in(folders, monkeypatch):
     from sofibot_eqz.server import app
 
     with TestClient(app, base_url="https://testserver", follow_redirects=False) as client:  # runs the start-up
-        assert client.get("/auth/login").status_code == 503  # neither Entra ID nor a local account yet
+        # Neither Entra ID nor a local account yet: the first start creates the administrator.
+        assert client.get("/auth/login").headers["location"] == "/auth/inicio"
         add_account()
         form = client.get("/auth/login").text
         assert 'name="contrasena"' in form and "/auth/microsoft" not in form
+        # The three ways are shown, and which ones are active here.
+        assert form.count("<em>Activa</em>") == 1 and form.count("<em>Sin activar</em>") == 2
+        assert "Cuenta de Microsoft" in form and "código del móvil" in form and "sofibot.admin" not in form
         assert client.get("/auth/microsoft").headers["location"] == "/auth/login"
         assert client.get("/auth/callback", params={"code": "c", "state": "s"}).headers["location"] == "/auth/login"
         local_sign_in(client)
@@ -247,7 +251,7 @@ def post_sql(client, action, **changes):
 def test_admin_sees_the_sql_server_card_and_a_waiting_wheel(sql_admin):
     page = sql_admin.get("/admin").text
     assert "Conexión a SQL Server" in page and 'href="/admin/sqlserver"' in page
-    assert "Falta: SQLSERVER_HOST" in page
+    assert "SQL Server: <span class=\"warn\">sin configurar</span>" in page
     assert 'data-wait="Comprobando la conexión' in page and "spinner" in page
 
 
@@ -311,10 +315,128 @@ def test_saved_settings_win_over_env_but_not_in_the_query_service(folders, monke
     assert db.sql_environment()["SQLSERVER_HOST"] == "desde-env"
 
 
-def test_local_account_tag_is_readable_on_the_blue_header():
+TENANT_ID, CLIENT_ID = "11111111-2222-3333-4444-555555555555", "66666666-7777-8888-9999-000000000000"
+ENTRA_SECRET = "Secreto~De.Cliente-1"
+ENTRA_FORM = {"ENTRA_TENANT_ID": TENANT_ID, "ENTRA_CLIENT_ID": CLIENT_ID, "SOFIBOT_PUBLIC_URL": "https://informes.empresa.test"}
+
+
+@pytest.fixture
+def entra_admin(local_portal, monkeypatch):
+    """An administrator signed in with a local account, before Entra ID is configured."""
+    import os
+
+    from sofibot_eqz import admin, portal_settings
+
+    monkeypatch.delenv("SOFIBOT_PUBLIC_URL", raising=False)
+    # portal_settings.apply() changes os.environ: monkeypatch puts every key back after the test.
+    for key in portal_settings.KEYS:
+        monkeypatch.setenv(key, os.environ[key]) if key in os.environ else monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(portal_settings, "_ORIGINAL", {key: os.environ.get(key) for key in portal_settings.KEYS})
+    checks = []
+    monkeypatch.setattr(admin, "entra_check", lambda values: checks.append(values) or (
+        (True, "") if values["ENTRA_CLIENT_SECRET"] == ENTRA_SECRET else (False, ENTRA_ERRORS_SECRET)))
+    local_sign_in(local_portal)
+    local_portal.checks = checks
+    return local_portal
+
+
+ENTRA_ERRORS_SECRET = "El secreto de cliente no es correcto."
+
+
+def post_entra(client, action, **changes):
+    form = client.get("/admin/entra")
+    return client.post("/admin/entra", data={"csrf": csrf(form.text), "accion": action, **ENTRA_FORM, **changes})
+
+
+def test_users_page_says_why_microsoft_people_cannot_sign_in_yet(entra_admin):
+    page = entra_admin.get("/admin/usuarios").text
+    assert "Microsoft Entra ID todavía no está configurado" in page and 'href="/admin/entra"' in page
+    status = entra_admin.get("/admin").text
+    assert "Configurar Entra ID" in status and "sin configurar</span>" in status
+    login = entra_admin.get("/auth/login").text
+    assert "Iniciar sesión con Microsoft" not in login
+
+
+def test_entra_page_shows_the_steps_and_the_redirect_uri_of_this_portal(entra_admin):
+    page = entra_admin.get("/admin/entra").text
+    assert "Registrar Sofibot en Microsoft" in page and "https://testserver/auth/callback" in page
+    assert "Todavía no está activo" in page
+
+
+def test_entra_settings_are_checked_with_microsoft_before_saving(entra_admin):
+    from sofibot_eqz import auth, portal_settings
+
+    response = post_entra(entra_admin, "probar", ENTRA_CLIENT_SECRET="otro-secreto")
+    assert response.status_code == 400 and "El secreto de cliente no es correcto" in response.text
+    assert portal_settings.saved() == {} and not auth.entra_ready() and "otro-secreto" not in response.text
+    response = post_entra(entra_admin, "probar", ENTRA_CLIENT_SECRET=ENTRA_SECRET)
+    assert response.status_code == 303
+    saved = portal_settings.saved()
+    assert saved["ENTRA_CLIENT_SECRET"] == ENTRA_SECRET and saved["SOFIBOT_AUTH"] == "entra"
+    assert auth.entra_ready() and auth.mode() == "entra"  # applied at once, no restart
+    page = entra_admin.get(response.headers["location"]).text
+    assert "Datos correctos y guardados" in page and "Activo." in page and ENTRA_SECRET not in page
+    # The Microsoft button appears and the local account still signs in next to it.
+    login = entra_admin.get("/auth/login").text
+    assert "Iniciar sesión con Microsoft" in login and "cuenta local" in login
+    assert login.count("<em>Activa</em>") == 2 and login.count("<em>Sin activar</em>") == 1
+    assert "Microsoft Entra ID todavía no está configurado" not in entra_admin.get("/admin/usuarios").text
+    events = entra_admin.get("/admin").text
+    assert "ENTRA_CLIENT_SECRET" in events and ENTRA_SECRET not in events
+
+
+def test_an_empty_entra_secret_keeps_the_saved_one_and_forget_goes_back_to_env(entra_admin):
+    import os
+
+    from sofibot_eqz import auth, portal_settings
+
+    assert post_entra(entra_admin, "guardar", ENTRA_CLIENT_SECRET=ENTRA_SECRET).status_code == 303
+    assert post_entra(entra_admin, "probar", SOFIBOT_PUBLIC_URL="https://otra.empresa.test/").status_code == 303
+    assert entra_admin.checks[-1]["ENTRA_CLIENT_SECRET"] == ENTRA_SECRET
+    assert portal_settings.saved()["SOFIBOT_PUBLIC_URL"] == "https://otra.empresa.test"
+    assert post_entra(entra_admin, "olvidar").status_code == 303
+    assert "ENTRA_CLIENT_SECRET" not in os.environ and not auth.entra_ready()
+    assert auth.mode() == "entra"  # still per-person sign-in: the local account keeps working
+    assert local_sign_in(entra_admin).status_code == 303
+
+
+@pytest.mark.parametrize("changes, problem", [
+    ({"ENTRA_TENANT_ID": "no es un id"}, "Id. de directorio"),
+    ({"ENTRA_CLIENT_ID": "abc"}, "Id. de aplicación"),
+    ({"SOFIBOT_PUBLIC_URL": "http://192.168.1.10:8080"}, "Dirección del portal"),
+    ({"SOFIBOT_PUBLIC_URL": "https://informes.empresa.test/ruta"}, "Dirección del portal"),
+    ({"ENTRA_CLIENT_SECRET": ""}, "Secreto de cliente"),
+])
+def test_entra_form_is_checked(entra_admin, changes, problem):
+    from sofibot_eqz import portal_settings
+
+    response = post_entra(entra_admin, "guardar", **{"ENTRA_CLIENT_SECRET": ENTRA_SECRET, **changes})
+    assert response.status_code == 400 and problem in response.text
+    assert portal_settings.saved() == {}
+
+
+def test_a_domain_is_a_valid_tenant_and_localhost_a_valid_address(entra_admin):
+    response = post_entra(entra_admin, "guardar", ENTRA_CLIENT_SECRET=ENTRA_SECRET,
+                          ENTRA_TENANT_ID="empresa.onmicrosoft.com", SOFIBOT_PUBLIC_URL="http://localhost:8080")
+    assert response.status_code == 303
+
+
+def test_portal_settings_are_ignored_by_the_query_service(folders, monkeypatch):
+    from sofibot_eqz import db, portal_settings
+
+    monkeypatch.delenv(db.SERVICE_VARIABLE, raising=False)
+    monkeypatch.setattr(portal_settings, "apply", lambda: None)
+    portal_settings.save({"ENTRA_TENANT_ID": TENANT_ID, "OTRA": "no"})
+    assert portal_settings.saved() == {"ENTRA_TENANT_ID": TENANT_ID}
+    monkeypatch.setenv(db.SERVICE_VARIABLE, "consultas")
+    assert portal_settings.saved() == {}
+
+
+def test_local_account_tag_is_readable_on_the_dark_header():
     from sofibot_eqz import ui
 
-    assert "background:#eef2f8;color:var(--blue)" in ui.STYLE
+    tag = ui.STYLE.split("header .tag{", 1)[1].split("}", 1)[0]
+    assert "color:#fff" in tag  # the bar is dark, the pages are light
 
 
 # --- Sofibot's own tokens -----------------------------------------------------------------

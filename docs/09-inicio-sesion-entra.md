@@ -12,7 +12,7 @@ persona) y **Sofibot decide qué puede hacer** (sus roles y sus tablas).
                                  lo que tenga configurado la empresa)
 
  En Sofibot, carpeta acceso/:
- Usuarios y roles               Tablas Gold por rol de datos       Informes (report.json)
+ Usuarios y roles               Tablas Gold por permiso de lectura Informes (report.json)
  (acceso/usuarios.json)         (acceso/permisos.json)
  ──────────────────────────     ───────────────────────────        ────────────────────────────────
  ana@  ── Direccion,            Direccion  "*"  (todas)            ventas-tiendas  lee gold.ventas_mes_tienda
@@ -26,13 +26,14 @@ tiene `gold.costes_producto`. Ana (*Direccion*) ve los dos.
 
 - **Quién puede iniciar sesión** lo valida Entra ID. Opcionalmente, sistemas puede limitarlo
   a un grupo de personas (paso 4).
-- **Qué roles tiene cada persona** se decide en Sofibot: **Administración → Usuarios**
-  (fichero `acceso/usuarios.json`). Hay dos tipos de roles:
-  - **roles de funcionalidad** (`Sofibot.Autor`, `Sofibot.Revisor`, `Sofibot.Consultas`,
-    `Sofibot.Admin`), qué puede hacer ([ver abajo](#roles-de-las-funcionalidades));
-  - **roles de datos** (nombres que decidís vosotros: `Direccion`, `Ventas`…), qué tablas ve.
-- **Qué tablas Gold da cada rol de datos** se decide en **Administración → Permisos por
-  tabla** (fichero `acceso/permisos.json`).
+- **Qué permisos tiene cada persona** se decide en Sofibot: **Administración → Usuarios**
+  (fichero `acceso/usuarios.json`, donde se llaman roles). Hay dos tipos:
+  - **permisos de funcionalidad**, qué puede hacer: *Crear informes*, *Revisar informes*,
+    *Consultar datos con IA* y *Administrar Sofibot* ([ver abajo](#permisos-de-funcionalidad));
+  - **permisos de lectura de tablas** (nombres que decidís vosotros: `Direccion`, `Ventas`…), qué
+    tablas ve.
+- **Qué tablas Gold da cada permiso de lectura** se decide en **Administración → Lectura de
+  tablas** (fichero `acceso/permisos.json`).
 - **Qué tablas usa cada informe** lo declara el propio informe (en su `report.json`), y
   Sofibot comprueba al generarlo que no lee ninguna otra.
 - Una persona ve un informe si sus roles, juntos, le dan acceso a **todas** las tablas de
@@ -143,7 +144,21 @@ Premium).
 
 ## Parte 2 · En el servidor de Sofibot
 
-### 6. Configurar `.env`
+### 6. Configurar Entra ID en Sofibot
+
+**Desde el portal (recomendado).** Entra con una cuenta local de administrador y ve a
+**Administración → Microsoft Entra ID**. La página recuerda los pasos 1 y 2, muestra la URI de
+redirección exacta de este portal y pide el Id. de directorio, el Id. de aplicación, el secreto y la
+dirección del portal. **Comprobar y guardar** pregunta a Microsoft si el directorio, la aplicación y
+el secreto son correctos y solo guarda si lo son. Se aplica al momento, sin reiniciar: la página de
+inicio de sesión muestra ya *Iniciar sesión con Microsoft*, y las cuentas locales siguen entrando.
+
+Lo guardado queda en `ajustes/portal.json` del servidor (secreto cifrado, fuera de git), sustituye a
+lo que haya en `.env` y nunca se vuelve a mostrar el secreto. *Borrar lo guardado aquí* vuelve a
+`.env`. El servicio de consultas no lee esa carpeta: si está activo, su `.env.consultas` necesita
+también `ENTRA_TENANT_ID` y `ENTRA_CLIENT_ID` ([11](11-consultas.md)).
+
+**O en `.env`**, con el mismo efecto tras `docker compose up -d`:
 
 ```ini
 SOFIBOT_AUTH=entra
@@ -196,26 +211,26 @@ dice qué falta y un administrador lo ve en Administración → **Pendiente de c
 
 ## Parte 3 · En el portal (administradores de Sofibot)
 
-### 9. Roles de datos, permisos por tabla y usuarios
+### 9. Permisos de lectura de tablas y usuarios
 
 En este orden, desde **Administración**:
 
-1. **Permisos por tabla**: crear los roles de datos (los nombres los decidís vosotros, sin
+1. **Lectura de tablas**: crear los permisos de lectura (los nombres los decidís vosotros, sin
    espacios ni acentos: `Direccion`, `Ventas`, `Tiendas`…) y marcar las tablas Gold de cada
    uno. La columna *Informes que ve* muestra el efecto.
-2. **Usuarios**: añadir a cada persona por su correo de Microsoft y marcar sus roles de
-   funcionalidad y de datos. La columna *Tablas que ve* muestra el resultado.
+2. **Usuarios**: añadir a cada persona por su correo de Microsoft y marcar sus permisos de
+   funcionalidad y de lectura de tablas. La columna *Tablas que ve* muestra el resultado.
 3. Comprobar con una persona de cada perfil que ve sus informes y no los demás.
 
 Perfiles típicos:
 
 | Perfil | Roles |
 |---|---|
-| Solo ve informes | un rol de datos (`Ventas`) |
-| Consulta datos con su IA | `Sofibot.Consultas` + rol de datos |
-| Escribe informes con su IA | `Sofibot.Autor` + rol de datos |
-| Revisa y publica informes | `Sofibot.Revisor` + rol de datos |
-| Administra Sofibot | `Sofibot.Admin` (+ rol de datos si también ve informes) |
+| Solo ve informes | un permiso de lectura (`Ventas`) |
+| Consulta datos con su IA | `Sofibot.Consultas` + permiso de lectura |
+| Escribe informes con su IA | `Sofibot.Autor` + permiso de lectura |
+| Revisa y publica informes | `Sofibot.Revisor` + permiso de lectura |
+| Administra Sofibot | `Sofibot.Admin` (+ permiso de lectura si también ve informes) |
 
 Ficheros de la carpeta `acceso/` (los escribe la administración; se pueden editar a mano):
 
@@ -230,7 +245,7 @@ Ficheros de la carpeta `acceso/` (los escribe la administración; se pueden edit
 ```
 
 ```json
-// acceso/permisos.json: tablas Gold de cada rol de datos
+// acceso/permisos.json: tablas Gold de cada permiso de lectura
 {
   "roles": {
     "Direccion": ["*"],
@@ -270,20 +285,20 @@ dar los roles a cada persona en **Usuarios** y después se pueden borrar de Entr
 
 ---
 
-## Roles de las funcionalidades
+## Permisos de funcionalidad
 
-Los roles de datos deciden **qué tablas** puede tocar cada persona. Para usar las
-funcionalidades de Sofibot además de ver informes, cada una tiene su propio rol, que se da
+Los permisos de lectura deciden **qué tablas** puede tocar cada persona. Para usar las
+funcionalidades de Sofibot además de ver informes, cada una tiene su propio permiso, que se da
 en **Administración → Usuarios** como los demás (y nunca va en `permisos.json`):
 
-| Rol | Para |
-|---|---|
-| `Sofibot.Autor` | Escribir informes con un asistente de IA ([10 · API de informes](10-api-informes.md)) |
-| `Sofibot.Revisor` | Revisar, previsualizar y publicar esos informes en `/revision` |
-| `Sofibot.Consultas` | Consultar datos ([11 · Consultas](11-consultas.md)) |
-| `Sofibot.Admin` | Página `/admin`: estado técnico, usuarios, permisos y documentación |
+| Permiso | Nombre interno | Para |
+|---|---|---|
+| Crear informes | `Sofibot.Autor` | Escribir informes con un asistente de IA ([10 · API de informes](10-api-informes.md)) |
+| Revisar informes | `Sofibot.Revisor` | Revisar, previsualizar y publicar esos informes en `/revision` |
+| Consultar datos con IA | `Sofibot.Consultas` | Consultar datos ([11 · Consultas](11-consultas.md)) |
+| Administrar Sofibot | `Sofibot.Admin` | Página `/admin`: estado técnico, usuarios, permisos y documentación |
 
-Cada persona sigue necesitando sus roles de datos: un autor solo ve el esquema de sus
+Cada persona sigue necesitando sus permisos de lectura: un autor solo ve el esquema de sus
 tablas, un revisor solo los borradores de sus tablas y quien consulta, solo sus tablas.
 
 Las APIs de las funcionalidades reciben un token de Microsoft del usuario (paso 3) en lugar
@@ -307,7 +322,9 @@ para dos cosas:
 - **administrador de emergencia**: con `SOFIBOT_AUTH=entra`, si existe alguna cuenta local, la
   página de entrada muestra *Iniciar sesión con Microsoft* y, debajo, el formulario de la cuenta
   local. Así hay al menos un acceso que no depende de Entra ID (caída de Microsoft, secreto
-  caducado, aplicación mal configurada);
+  caducado, aplicación mal configurada). Debajo del formulario, la página enumera las tres formas
+  de entrar (contraseña, contraseña y código del móvil, cuenta de Microsoft) y marca cuáles están
+  activas: una local lo está cuando existe alguna cuenta de ese tipo. Nunca dice de quién;
 - **instalaciones sin Entra ID**, por ejemplo de pruebas: con `SOFIBOT_AUTH=local` solo entran
   cuentas locales.
 
@@ -318,6 +335,46 @@ Se gestionan en el servidor con el comando `sofibot local-account`, que debe eje
 (nunca un asistente de IA: muestra o pide contraseñas). Las cuentas con TOTP también se pueden
 crear desde el portal, si se activa ([más abajo](#crear-cuentas-con-totp-desde-el-portal)).
 
+### Primer arranque: el administrador desde el navegador
+
+Una instalación nueva no necesita `.env` para entrar. Sin `SOFIBOT_AUTH` el portal pide cuenta
+(modo `local`), y mientras nadie pueda abrir Administración, la página de entrada lleva a
+**Bienvenido a Sofibot** (`/auth/inicio`):
+
+1. Quien ha instalado Sofibot busca el **código de configuración inicial** en el registro del
+   servidor: en Docker Desktop, *Containers → sofibot → Logs*; en un terminal,
+   `docker compose logs sofibot`. La página nunca lo muestra: llegar al portal no basta para
+   quedárselo, hace falta acceso al servidor.
+2. Elige **cómo va a entrar** el administrador:
+   - **Usuario y contraseña**: una cuenta local (`cuentas-locales.json`) con una contraseña de 12
+     caracteres o más. Lo más rápido, para probar o si el portal solo se abre en ese equipo.
+   - **Usuario, contraseña y código del móvil**: una cuenta local con TOTP (`cuentas-totp.json`).
+     Tras la contraseña, la página muestra el código QR; la cuenta se crea cuando el código de 6
+     dígitos de la aplicación (Microsoft Authenticator u otra) es correcto.
+   - **Mi cuenta de Microsoft (Entra ID)**: la página explica cómo registrar Sofibot en Microsoft
+     (con la URI de redirección exacta) y pide el Id. de directorio, el Id. de aplicación, el
+     secreto, la dirección del portal y el correo del administrador. Sofibot comprueba los datos
+     con Microsoft, los guarda como en *Administración → Microsoft Entra ID*, da a ese correo
+     todos los roles de función en Usuarios y lleva a **Iniciar sesión con Microsoft**.
+3. Escribe el código y los datos de la opción elegida. Sofibot crea el administrador (las cuentas
+   locales, con acceso total), borra el código (vale una sola vez) y abre **Administración**, que
+   empieza por **Primeros pasos**: la lista de lo que falta hasta el primer informe publicado: SQL
+   Server, contrato de esquema, permisos, Entra ID (opcional), usuarios, conectar la IA, revisar y
+   publicar.
+
+Con Entra ID, el primer arranque no se da por terminado hasta que ese correo **entra de verdad**
+con Microsoft (queda anotado en `acceso/.inicio-entra`): si Microsoft da un error, por ejemplo por
+una URI de redirección mal registrada, la página de bienvenida sigue disponible con el mismo código
+para corregir los datos o elegir una cuenta local. El administrador de Entra ID no tiene tablas de
+datos hasta que se le den en **Lectura de tablas**.
+
+El código queda en `acceso/.codigo-inicial` hasta que se usa; tras 5 códigos erróneos en 15
+minutos la página se bloquea un rato. Si ya existe alguna cuenta local con `Sofibot.Admin` (o un
+administrador en Usuarios con Entra ID configurado, salvo el elegido aquí mientras no haya entrado),
+no hay primer arranque.
+Las otras formas de entrar se añaden después desde Administración (*Cuentas locales*, *Microsoft
+Entra ID*, *Usuarios*).
+
 ### Empezar con lo mínimo: solo una cuenta local
 
 Para comprobar que el portal arranca y que se puede entrar, antes de tener la base de datos o
@@ -327,7 +384,7 @@ el registro de Entra ID, basta con:
 SOFIBOT_AUTH=local          # o entra: mientras falten sus datos, entran solo las cuentas locales
 ```
 
-y una cuenta local (`supersofi`, que ya viene creada, o la que se cree con
+y una cuenta local (la del primer arranque, o la que se cree con
 `sofibot local-account add`). Lo demás puede quedar vacío: el portal arranca, la cuenta local
 entra y, como administrador, ve en **Administración → Pendiente de configurar** qué falta
 (SQL Server, Entra ID, tokens), qué no funciona hasta entonces y cómo completarlo, sin mostrar
@@ -354,11 +411,9 @@ pide escribirla (12 caracteres o más). Con `--roles` se dan otros roles, por ej
 `--roles Sofibot.Consultas Ventas`. Cada instalación crea su propia cuenta y su propia
 contraseña.
 
-**Cuenta de pruebas `supersofi`.** Acordada con EQZ para empezar a trabajar: tiene todos los
-roles y todas las tablas, entra solo con usuario y contraseña y ya viene creada en
-`acceso/cuentas-locales.json` del repositorio y del paquete de instalación (solo su *hash*).
-Datasofi entrega la contraseña aparte, nunca por correo ni en un fichero. Cuando acaben las
-pruebas, o si la contraseña ha circulado más de la cuenta, cambiadla en el servidor
+**Cuenta de pruebas `supersofi`.** Venía creada en versiones anteriores; ya no va en el
+repositorio ni en el paquete de instalación. Si vuestra instalación aún la tiene y ya hay otro
+administrador, cambiad su contraseña en el servidor
 (`sofibot local-account passwd supersofi --generate`) o borrad la cuenta
 (`sofibot local-account remove supersofi`).
 
@@ -379,12 +434,12 @@ Una cuenta local de **acceso total** tiene los cuatro roles de funcionalidad
 (`Sofibot.Autor`, `Sofibot.Revisor`, `Sofibot.Consultas` y `Sofibot.Admin`) y además el rol
 `*`. Pueden serlo tanto las cuentas de solo contraseña como las de TOTP. Son de acceso total:
 
-- `supersofi`, la cuenta de pruebas;
+- la cuenta local creada en el [primer arranque](#primer-arranque-el-administrador-desde-el-navegador);
 - cualquier cuenta creada con `sofibot local-account add` sin `--roles`, como `sofibot.admin`.
 
 **No dependen de las tablas de cada cliente.** El rol `*` no es una lista de tablas: significa
 "todas las tablas Gold, sean cuales sean". Sofibot no lo traduce a tablas concretas ni lo cruza
-con Administración → Permisos por tabla (`acceso/permisos.json`). Por eso, cuando se instala
+con Administración → Lectura de tablas (`acceso/permisos.json`). Por eso, cuando se instala
 Sofibot sobre la base de datos de un cliente, una cuenta de acceso total ve todos sus informes y
 todas sus tablas desde el primer momento, aunque nadie haya definido todavía qué roles ven qué
 tablas. Es la forma de entrar para configurar el resto.
@@ -409,7 +464,7 @@ Si una cuenta de acceso total no ve una tabla del cliente, no es un problema de 
 Sofibot. Revisad el esquema, el contrato, el catálogo o los permisos del login SQL.
 
 **Usuarios de Entra ID.** El rol `*` solo existe en las cuentas locales. Para que un usuario de
-Microsoft vea todas las tablas, se le da un rol de datos con `"*"` en Permisos por tabla (por
+Microsoft vea todas las tablas, se le da un permiso de lectura con `"*"` en Lectura de tablas (por
 ejemplo `"Direccion": ["*"]`), que tampoco depende de las tablas de cada cliente, más los roles
 de funcionalidad que necesite.
 
@@ -457,11 +512,12 @@ Un administrador crea la cuenta con una **contraseña temporal**. La primera vez
 entra, Sofibot le pide elegir su propia contraseña y escanear **su** código QR. Así el segundo
 factor solo lo tiene quien usa la cuenta: ni el administrador ni nadie más ve el QR.
 
-Está **desactivado por defecto**, porque permite a cualquier administrador de Sofibot (también
-uno de Entra ID) crear cuentas que entran sin Microsoft. Para activarlo, en `.env`:
+Está **activado por defecto**: no hay que tocar `.env`. Permite a cualquier administrador de
+Sofibot (también uno de Entra ID) crear cuentas que entran sin Microsoft. Si no lo queréis, por
+ejemplo porque todo el mundo debe entrar con Microsoft, se desactiva en `.env`:
 
 ```bash
-SOFIBOT_LOCAL_ACCOUNTS_WEB=1
+SOFIBOT_LOCAL_ACCOUNTS_WEB=0
 #SOFIBOT_LOCAL_ACTIVATION_DAYS=7    # días que vale la contraseña temporal (1 a 30)
 ```
 
@@ -469,8 +525,8 @@ y `docker compose up -d`.
 
 **El administrador**, en **Administración → Cuentas locales → Nueva cuenta con TOTP**:
 
-1. Pone el usuario, el nombre visible y el acceso: **acceso total** (todos los roles y todas
-   las tablas) o solo los roles que marque.
+1. Pone el usuario, el nombre visible y el acceso: solo los roles que marque (lo que viene
+   elegido) o **acceso total** (todos los roles y todas las tablas).
 2. Sofibot muestra **una sola vez** la contraseña temporal y hasta cuándo vale (7 días por
    defecto). El administrador se la da a la persona por un canal distinto del usuario, por
    ejemplo el usuario por correo y la contraseña por teléfono.
@@ -515,8 +571,8 @@ cuentas locales pueden entrar:
 
 Al quitar un tipo, sus cuentas dejan de poder entrar al momento, también las sesiones ya
 abiertas y sus tokens. Las cuentas siguen en su fichero, y Administración las muestra como
-desactivadas. Por ejemplo, con `SOFIBOT_LOCAL_ACCOUNTS=totp` la cuenta de pruebas `supersofi`,
-que es de solo contraseña, ya no entra.
+desactivadas. Por ejemplo, con `SOFIBOT_LOCAL_ACCOUNTS=totp` una cuenta de
+solo contraseña ya no entra.
 
 Si el código no se acepta, casi siempre es que la hora del móvil o del servidor no está bien:
 la del móvil debe ser automática. Se acepta el código actual, el anterior y el siguiente, y cada
@@ -565,9 +621,9 @@ un token de 15 minutos en cada consulta), siempre que los dos servicios tengan e
 |---|---|
 | Dar acceso a una persona | Administración → Usuarios: añadir su correo y sus roles. Si se exige asignación (paso 4), añadirla también al grupo en Entra ID |
 | Quitar el acceso | Administración → Usuarios → quitar. Se aplica al momento, también a su sesión abierta y a su IA |
-| Nuevo perfil de acceso | Administración → Permisos por tabla: nuevo rol de datos con sus tablas; después darlo en Usuarios |
+| Nuevo perfil de acceso | Administración → Lectura de tablas: nuevo permiso de lectura con sus tablas; después darlo en Usuarios |
 | Informe nuevo | Nada, si sus tablas ya están en algún rol. Comprobar con `sofibot permissions` quién lo ve |
-| Tabla Gold nueva | Añadirla a los roles que deben verla en Permisos por tabla |
+| Tabla Gold nueva | Añadirla a los roles que deben verla en Lectura de tablas |
 | Primer administrador, o recuperar el acceso si nadie es administrador | `docker compose run --rm sofibot sofibot users add <correo> Sofibot.Admin` |
 | Administrador de emergencia, sin Entra ID | `docker compose run --rm sofibot sofibot local-account add sofibot.admin --totp --generate` ([Cuentas locales con TOTP](#cuentas-locales-con-totp-contraseña-y-código-del-móvil)) |
 | Renovar el secreto (antes de que caduque) | Entra ID → Certificados y secretos → nuevo secreto; cambiar `ENTRA_CLIENT_SECRET` en `.env`; `docker compose up -d`; borrar el secreto antiguo en Entra ID |
@@ -578,7 +634,7 @@ hace otro administrador (o el comando `sofibot users remove <correo> Sofibot.Adm
 
 La API de administración (`/api/admin/...`) sigue usando `SOFIBOT_ADMIN_TOKEN`, no Entra ID.
 Las APIs de las funcionalidades (`/api/code`, `/api/query`) usan Entra ID: ver
-[Roles de las funcionalidades](#roles-de-las-funcionalidades).
+[Roles de las funcionalidades](#permisos-de-funcionalidad).
 
 ## Problemas frecuentes
 
@@ -589,7 +645,7 @@ Las APIs de las funcionalidades (`/api/code`, `/api/query`) usan Entra ID: ver
 | Microsoft muestra `AADSTS65001` o pide consentimiento | Conceder el consentimiento de administrador (pasos 3 y 5) |
 | "No se ha podido iniciar sesión" y en el log `invalid_client` / `AADSTS7000215` / `AADSTS7000222` | Secreto incorrecto o caducado: crear uno nuevo y cambiar `ENTRA_CLIENT_SECRET` |
 | "Inicio de sesión no disponible" | El servidor no llega a `login.microsoftonline.com`: firewall de salida o falta `HTTPS_PROXY`. Detalle en `docker compose logs sofibot` |
-| Entra, pero "No tienes acceso a ningún informe" | No está en Usuarios, su correo no coincide con el de Microsoft, su rol de datos no tiene tablas en Permisos o un fichero de `acceso/` tiene un error (el log lo dice; `sofibot users` y `sofibot permissions`) |
+| Entra, pero "No tienes acceso a ningún informe" | No está en Usuarios, su correo no coincide con el de Microsoft, su permiso de lectura no tiene tablas en Permisos o un fichero de `acceso/` tiene un error (el log lo dice; `sofibot users` y `sofibot permissions`) |
 | "Sin acceso a este informe" | Sus roles no incluyen alguna de las tablas del informe (ver `tables` en su `report.json`) |
 | Nadie puede abrir Administración | Nadie tiene `Sofibot.Admin`: `sofibot users add <correo> Sofibot.Admin` en el servidor |
 | Las APIs responden 401 `Invalid token: Audience doesn't match` | El cliente pide el token para otra aplicación: el ámbito debe ser `api://<id. de cliente de Sofibot>/access_as_user` |
@@ -597,6 +653,6 @@ Las APIs de las funcionalidades (`/api/code`, `/api/query`) usan Entra ID: ver
 | Cuenta local: "Demasiados intentos fallidos" | 5 contraseñas erróneas en 15 minutos: esperar. Si no se recuerda, `sofibot local-account passwd <usuario>` en el servidor |
 | El conector de una cuenta local responde `Invalid token` | El token caducó, se cambió la contraseña o falta `SOFIBOT_LOCAL_SECRET` (en `.env.consultas` también): generar otro en Conectar tu IA |
 | Usuario y contraseña correctos, pero vuelve a la página de entrada | Se ha abierto por `http://` desde otro equipo y el navegador no guarda la sesión sin HTTPS: abrirlo por `https://` ([08](08-acceso-https.md)) o con un túnel SSH a `localhost` |
-| No aparece el botón *Iniciar sesión con Microsoft* | Falta algún valor de Entra ID en `.env` o `SOFIBOT_PUBLIC_URL` no empieza por `https://`: Administración → Pendiente de configurar dice cuál |
+| No aparece el botón *Iniciar sesión con Microsoft* | Entra ID no está configurado en Sofibot (dar de alta a la persona en Usuarios no basta): Administración → Microsoft Entra ID. La página Usuarios lo avisa |
 | "Inicio de sesión no disponible todavía" | `SOFIBOT_AUTH=entra` sin sus datos y sin ninguna cuenta local: completar Entra ID o crear una cuenta local |
 | Pide iniciar sesión otra vez tras reiniciar Sofibot | Normal: las sesiones se cierran al reiniciar. Con Microsoft ya iniciado, vuelve a entrar sin escribir la contraseña |

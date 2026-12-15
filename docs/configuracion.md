@@ -16,6 +16,8 @@ a quien os ayude, también a un asistente de IA.
 
 También se pueden poner desde el portal, en Administración → Conexión a SQL Server: lo
 guardado allí (en `ajustes/sqlserver.json`) sustituye a estas variables ([02](02-conexion-sql-server.md#o-desde-el-portal)).
+Del mismo modo, los datos de Entra ID (`ENTRA_*` y `SOFIBOT_PUBLIC_URL`) se pueden poner en
+Administración → Microsoft Entra ID; quedan en `ajustes/portal.json` ([09](09-inicio-sesion-entra.md#6-configurar-entra-id-en-sofibot)).
 
 | Variable | Por defecto | Descripción |
 |---|---|---|
@@ -37,19 +39,19 @@ guardado allí (en `ajustes/sqlserver.json`) sustituye a estas variables ([02](0
 | Variable | Por defecto | Descripción |
 |---|---|---|
 | `SOFIBOT_ADMIN_TOKEN` | — | Token de la API de administración. Mínimo 32 caracteres. Sin él, la API responde 503 |
-| `SOFIBOT_CODE_API` | activada con `SOFIBOT_AUTH=entra` o `local`; si no, `off` | Funcionalidad 1, API de informes y servidor MCP del portal (`/mcp`) para asistentes de IA ([10 · API de informes](10-api-informes.md)): `off`, `entra` o `local` (cada autor con su token, de Microsoft o de una cuenta local, y el rol `Sofibot.Autor`; los dos aceptan ambos) o `token` (token compartido, solo para pruebas) |
+| `SOFIBOT_CODE_API` | activada con `SOFIBOT_AUTH=entra` o `local`, o sin `SOFIBOT_AUTH` (cuentas locales); si no, `off` | Funcionalidad 1, API de informes y servidor MCP del portal (`/mcp`) para asistentes de IA ([10 · API de informes](10-api-informes.md)): `off`, `entra` o `local` (cada autor con su token, de Microsoft o de una cuenta local, y el rol `Sofibot.Autor`; los dos aceptan ambos) o `token` (token compartido, solo para pruebas) |
 | `SOFIBOT_API_TOKEN` | — | Token compartido de la API de informes, solo con `SOFIBOT_CODE_API=token`. Mínimo 32 caracteres, distinto del de administración |
 | `SOFIBOT_REVIEW_OWN` | `0` | `1` permite a un revisor publicar un borrador que envió él mismo |
 | `SOFIBOT_QUERY_URL` | — | Dirección interna del servicio de consultas, `http://consultas:8080`. Activa la página Consultas del portal |
 | `SOFIBOT_QUERY_PUBLIC_URL` | `SOFIBOT_PUBLIC_URL` | Dirección del servicio de consultas para los conectores de Claude y Codex, si no está detrás del mismo proxy HTTPS (por ejemplo, `http://localhost:8086` en pruebas) |
 | `SOFIBOT_API_SCOPE` | `api://<ENTRA_CLIENT_ID>/access_as_user` | Ámbito que pide el portal para reenviar consultas |
 | `SOFIBOT_DRAFTS_DIR` | `reports/.borradores` | Carpeta de los borradores escritos por la API |
-| `SOFIBOT_AUTH` | ver descripción | Inicio de sesión en el portal: `entra`, `local` (solo cuentas locales, sin Entra ID), `basic` o `none` ([05 · Operación](05-operacion.md)). Sin valor: `basic` si hay `SOFIBOT_VIEWER_PASSWORD`, `none` si no |
+| `SOFIBOT_AUTH` | ver descripción | Inicio de sesión en el portal: `entra`, `local` (solo cuentas locales, sin Entra ID), `basic` o `none` ([05 · Operación](05-operacion.md)). Sin valor: `basic` si hay `SOFIBOT_VIEWER_PASSWORD`; si no, `local` (nunca abierto: el primer arranque crea el administrador, y guardar Entra ID en Administración activa `entra`). `none` solo si se pone |
 | `SOFIBOT_LOCAL_SECRET` | generada | Firma de los tokens de Sofibot (cuentas locales, MCP del portal y Consultas). Vacía: el portal genera una en `acceso/.clave-tokens` al arrancar y el servicio de consultas la lee de ahí. Si se pone: mínimo 32 caracteres, distinta de los otros tokens y el mismo valor en `.env.consultas` ([09 · Cuentas locales](09-inicio-sesion-entra.md#cuentas-locales-sin-entra-id)) |
 | `SOFIBOT_MCP_AUTO_AUTHORIZE` | — | `1`: quien ya ha iniciado sesión en Sofibot no tiene que pulsar **Autorizar** al conectar su IA al MCP del portal. Desactivado por defecto: la página muestra qué IA pide actuar en su nombre ([10](10-api-informes.md)) |
 | `SOFIBOT_MCP_REDIRECT_URIS` | — | Direcciones de vuelta permitidas para el inicio de sesión de las IAs en el MCP del portal, además de las del propio equipo (`http://localhost`, `127.0.0.1`), separadas por comas ([10](10-api-informes.md)) |
 | `SOFIBOT_LOCAL_ACCOUNTS` | `password,totp` | Qué cuentas locales pueden entrar: `password` (usuario y contraseña, `acceso/cuentas-locales.json`), `totp` (además, código de una app de autenticación, `acceso/cuentas-totp.json`) o las dos. `totp` recomendado en producción ([09 · Cuentas locales con TOTP](09-inicio-sesion-entra.md#cuentas-locales-con-totp-contraseña-y-código-del-móvil)) |
-| `SOFIBOT_LOCAL_ACCOUNTS_WEB` | `0` | `1` permite a los administradores crear cuentas con TOTP con una contraseña temporal (la persona elige su contraseña y escanea su QR al entrar la primera vez), restablecerlas o borrarlas en Administración → Cuentas locales ([09](09-inicio-sesion-entra.md#crear-cuentas-con-totp-desde-el-portal)). Las de solo contraseña, siempre en el servidor |
+| `SOFIBOT_LOCAL_ACCOUNTS_WEB` | `1` | Los administradores pueden crear cuentas con TOTP con una contraseña temporal (la persona elige su contraseña y escanea su QR al entrar la primera vez), restablecerlas o borrarlas en Administración → Cuentas locales ([09](09-inicio-sesion-entra.md#crear-cuentas-con-totp-desde-el-portal)). `0` lo desactiva. Las de solo contraseña, siempre en el servidor |
 | `SOFIBOT_LOCAL_ACTIVATION_DAYS` | `7` | Días que vale la contraseña temporal de una cuenta creada desde el portal (1 a 30) |
 | `SOFIBOT_LOCAL_TOKEN_DAYS` | `30` | Días que dura el token personal de una cuenta local (1 a 365) |
 | `SOFIBOT_VIEWER_USER` | `equivalenza` | Usuario compartido (`basic`) |
@@ -75,7 +77,7 @@ funciona, pero no genera informes.
 | `HTTPS_PROXY` | — | Proxy de salida a internet, si lo hay, para llegar a `login.microsoftonline.com` |
 
 Entra ID solo valida el inicio de sesión. Los roles de cada persona están en `acceso/usuarios.json` y
-las tablas Gold de cada rol de datos en `acceso/permisos.json` (los dos se editan en Administración;
+las tablas Gold de cada permiso de lectura en `acceso/permisos.json` (los dos se editan en Administración;
 la carpeta se cambia con `SOFIBOT_ACCESS_DIR`, por defecto `acceso/`).
 
 ## Docker (`compose.yaml`)

@@ -56,6 +56,7 @@ class FakeEntra:
 def portal(folders, monkeypatch):
     for name in ("SOFIBOT_AUTH", "SOFIBOT_VIEWER_PASSWORD"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SOFIBOT_AUTH", "none")  # open portal (without SOFIBOT_AUTH it is local)
     built_report(folders, "ventas")
     built_report(folders, "finanzas")
     from sofibot_eqz.server import app
@@ -113,7 +114,7 @@ def test_missing_or_malformed_permissions_deny_everything(folders, content):
 # --- auth.py settings ------------------------------------------------------------------
 
 def test_sign_in_mode_defaults_and_validation():
-    assert auth.mode({}) == "none"
+    assert auth.mode({}) == "local"  # never open by default: the first start creates the administrator
     assert auth.mode({"SOFIBOT_VIEWER_PASSWORD": "x"}) == "basic"
     assert auth.check_settings(ENTRA) == "entra"
     with pytest.raises(RuntimeError, match="SOFIBOT_AUTH must be"):
@@ -155,6 +156,7 @@ def test_a_report_path_cannot_reach_another_folder(portal, path):
 
 def test_shared_password(portal, monkeypatch):
     monkeypatch.setenv("SOFIBOT_VIEWER_PASSWORD", "clave")
+    monkeypatch.delenv("SOFIBOT_AUTH")  # empty: basic, since there is a shared password
     assert portal.get("/dashboard").status_code == 401
     assert portal.get("/output/ventas/").status_code == 401
     assert portal.get("/dashboard", auth=("equivalenza", "clave")).status_code == 200

@@ -60,8 +60,8 @@ por tabla** (`acceso/permisos.json`).
   contraseña (hash scrypt), con sus propios roles; el administrador de emergencia o, con
   `SOFIBOT_AUTH=local`, una instalación sin Entra ID. Las cuentas con TOTP
   (`acceso/cuentas-totp.json`, fuera de git: guarda el secreto) piden además un código RFC 6238
-  en un segundo paso (`/auth/codigo`); `SOFIBOT_LOCAL_ACCOUNTS` elige qué tipos entran. Con
-  `SOFIBOT_LOCAL_ACCOUNTS_WEB=1` se crean también desde Administración → Cuentas locales, con
+  en un segundo paso (`/auth/codigo`); `SOFIBOT_LOCAL_ACCOUNTS` elige qué tipos entran. Salvo
+  con `SOFIBOT_LOCAL_ACCOUNTS_WEB=0`, se crean también desde Administración → Cuentas locales, con
   una contraseña temporal (`activar_hasta`); al entrar la primera vez, su dueño elige contraseña
   y escanea el QR en `/auth/activar` (secreto en memoria hasta un código correcto). Para sus conectores y para
   Consultas, Sofibot emite tokens propios (HS256 con `SOFIBOT_LOCAL_SECRET`, compartido por el
@@ -71,7 +71,7 @@ por tabla** (`acceso/permisos.json`).
   administrador, con `sofibot users add`). Los roles que lleve el token de Entra se ignoran.
 - **Roles de funcionalidad**: `Sofibot.Autor`, `Sofibot.Revisor`,
   `Sofibot.Consultas`, `Sofibot.Admin`.
-- **Roles de datos** (con sus tablas en `acceso/permisos.json`, editable en
+- **Permisos de lectura** (con sus tablas en `acceso/permisos.json`, editable en
   `/admin/permisos`): qué tablas Gold puede tocar cada persona en las dos funcionalidades.
 
 Detalle: [09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md).
@@ -134,7 +134,7 @@ Python.
 | Carpeta | Contenido |
 |---|---|
 | `reports/` | Proyectos de informe, `gold_schema.json`, `catalogo.json` |
-| `acceso/` | `usuarios.json` (roles de cada persona) y `permisos.json` (tablas de cada rol de datos); copias en `acceso/.copias/`. El servicio de consultas la monta en solo lectura |
+| `acceso/` | `usuarios.json` (roles de cada persona) y `permisos.json` (tablas de cada permiso de lectura); copias en `acceso/.copias/`. El servicio de consultas la monta en solo lectura |
 | `reports/.borradores/` | Borradores de la funcionalidad 1, su registro y el código anterior de cada publicación |
 | `reports/.admin/` | Registro de la administración |
 | `output/` | Informes generados; `output/.previews/` las vistas previas de los revisores |
@@ -145,12 +145,14 @@ Python.
 
 | Módulo | Qué hace |
 |---|---|
+| `sealed.py` | Ficheros de `ajustes/` con la contraseña de SQL Server y el secreto de Entra ID cifrados; clave en `acceso/.clave-ajustes` |
 | `db.py`, `schema.py` | Conexión de solo lectura a SQL Server; contrato de esquema |
 | `html.py`, `excel.py`, `dynamic.py`, `formatting.py` | Página del informe y Excel |
 | `projects.py` | Proyectos de informe y builds |
 | `auth.py`, `identity.py`, `access.py` | Inicio de sesión, tokens y roles, tablas por rol |
 | `server.py` | Portal: rutas, API de informes y de administración |
 | `ui.py`, `pages.py`, `review.py`, `admin.py` | Pantallas |
+| `visual.py` | Colores de Datasofi y animaciones: una figura de partículas por pantalla (dibujos y gráficos inventados, nunca datos) |
 | `drafts.py`, `report_guide.md` | Funcionalidad 1: borradores, revisión, registro |
 | `consultas/` | Funcionalidad 2: catálogo, consulta, registro y su servicio |
 | `cli.py` | Comando `sofibot` |

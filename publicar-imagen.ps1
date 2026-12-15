@@ -75,15 +75,10 @@ foreach ($file in '.env.example', '.env.consultas.example', 'secretos.env.exampl
 }
 Copy-Item (Join-Path $root 'docs\*.md') (Join-Path $out 'docs')
 foreach ($keep in 'caddy\certs', 'reports', 'output', 'acceso', 'ajustes', 'consultas') { New-Item -ItemType File -Force (Join-Path $out "$keep\.gitkeep") | Out-Null }
-# Cuenta local de pruebas (supersofi, acordada con EQZ): solo nombre, hash y roles, nunca la
-# contraseña, que Datasofi entrega aparte (docs/09-inicio-sesion-entra.md#cuentas-locales-sin-entra-id).
+# Sin cuentas: cada instalación crea su administrador en la pantalla de bienvenida
+# (docs/09-inicio-sesion-entra.md). acceso\cuentas-locales.json de este equipo nunca va en el paquete.
 foreach ($example in 'usuarios.example.json', 'permisos.example.json') {
     Copy-Item (Join-Path $root "acceso\$example") (Join-Path $out "acceso\$example")
-}
-$accounts = Join-Path $root 'acceso\cuentas-locales.json'
-if (Test-Path $accounts) {
-    Copy-Item $accounts (Join-Path $out 'acceso\cuentas-locales.json')
-    Write-Host 'Incluida la cuenta local de pruebas (acceso\cuentas-locales.json).' -ForegroundColor Yellow
 }
 
 # compose.yaml del cliente: el del proyecto sin "build", con la imagen publicada fijada por su huella.
@@ -93,7 +88,7 @@ $header = @"
 # Sofibot $Version · instalación con imagen publicada (docs/00-instalacion-con-imagen.md)
 #   docker login ghcr.io -u <usuario>        (una vez, con el token de lectura de Datasofi)
 #   docker compose pull && docker compose up -d
-# No edites este fichero: la configuración va en .env y .env.consultas.
+# No edites este fichero: la configuración se hace en el portal (Administración) o en .env y .env.consultas.
 name: sofibot-eqz
 
 "@

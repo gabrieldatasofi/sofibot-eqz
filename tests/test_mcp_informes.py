@@ -188,7 +188,8 @@ def test_report_api_is_on_by_default_with_per_person_sign_in():
 
     assert drafts.api_mode({"SOFIBOT_AUTH": "local"}) == "local"
     assert drafts.api_mode({"SOFIBOT_AUTH": "entra"}) == "local"  # both accept both kinds of token
-    assert drafts.api_mode({}) == "off"
+    assert drafts.api_mode({}) == "local"  # no .env at all: local accounts, so each author can connect their AI
+    assert drafts.api_mode({"SOFIBOT_AUTH": "none"}) == drafts.api_mode({"SOFIBOT_VIEWER_PASSWORD": "x"}) == "off"
     assert drafts.api_mode({"SOFIBOT_AUTH": "local", "SOFIBOT_CODE_API": "off"}) == "off"
 
 

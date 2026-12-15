@@ -6,8 +6,6 @@ module, is what makes the access read-only.
 """
 from contextlib import contextmanager
 from dataclasses import dataclass
-import json
-import logging
 import os
 import re
 from typing import Any, Iterator, Sequence
@@ -25,7 +23,6 @@ SQL_KEYS = ("SQLSERVER_HOST", "SQLSERVER_PORT", "SQLSERVER_DATABASE", "SQLSERVER
             "SQLSERVER_QUERY_TIMEOUT")
 # Set by  sofibot serve-consultas: the query service never uses the portal's saved login.
 SERVICE_VARIABLE = "SOFIBOT_SERVICE"
-log = logging.getLogger("sofibot")
 
 
 def saved_settings_file():
@@ -38,30 +35,16 @@ def saved_settings() -> dict[str, str]:
     """The SQL Server settings saved from the administration page; {} when there are none."""
     if os.environ.get(SERVICE_VARIABLE) == "consultas":
         return {}
-    path = saved_settings_file()
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        log.warning("Ignoring %s, it cannot be read: %s", path, exc)
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    return {key: str(value) for key, value in data.items() if key in SQL_KEYS and isinstance(value, (str, int))}
+    from . import sealed
+
+    return {key: str(value) for key, value in sealed.load(saved_settings_file()).items() if key in SQL_KEYS and isinstance(value, (str, int))}
 
 
 def save_settings(values: dict[str, str]) -> None:
-    """Write the saved settings (only SQL_KEYS), readable by the portal's user only."""
-    path = saved_settings_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps({k: v for k, v in values.items() if k in SQL_KEYS}, indent=2), encoding="utf-8")
-    try:
-        temporary.chmod(0o600)
-    except OSError:
-        pass
-    os.replace(temporary, path)
+    """Write the saved settings (only SQL_KEYS), the password encrypted (sealed.py)."""
+    from . import sealed
+
+    sealed.save(saved_settings_file(), {k: v for k, v in values.items() if k in SQL_KEYS})
 
 
 def forget_settings() -> bool:

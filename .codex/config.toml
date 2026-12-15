@@ -1,0 +1,2 @@
+[mcp_servers.sofibot-informes]
+url = "http://localhost:8080/mcp"

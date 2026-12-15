@@ -30,6 +30,10 @@ ROLE_REVIEWER = "Sofibot.Revisor"    # functionality 1: preview, publish or reje
 ROLE_QUERY = "Sofibot.Consultas"     # functionality 2: query data
 ROLE_ADMIN = "Sofibot.Admin"         # administration page: status, users, permissions, documentation
 FUNCTION_ROLES = (ROLE_AUTHOR, ROLE_REVIEWER, ROLE_QUERY, ROLE_ADMIN)
+# How the pages call them: "permisos de funcionalidad", what a person may do in Sofibot. The other
+# roles are "permisos de lectura de tablas": which Gold tables they see (access.py).
+FUNCTION_NAMES = {ROLE_AUTHOR: "Crear informes", ROLE_REVIEWER: "Revisar informes",
+                  ROLE_QUERY: "Consultar datos con IA", ROLE_ADMIN: "Administrar Sofibot"}
 ALL_TABLES = None                    # tables() for a caller restricted to no table set
 
 

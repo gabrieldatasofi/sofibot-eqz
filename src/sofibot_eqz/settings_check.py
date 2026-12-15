@@ -90,7 +90,7 @@ def pending(env=None, schema_exists: bool | None = None) -> list[dict]:
     elif not schema_exists:
         items.append({
             "area": "Contrato de esquema", "settings": ["reports/gold_schema.json"], "required": True,
-            "effect": "Sin él no se pueden escribir informes ni dar permisos por tabla.",
+            "effect": "Sin él no se pueden escribir informes ni dar permisos de lectura de tablas.",
             "how": "Comprueba la conexión y pulsa «Actualizar el contrato de esquema» en la sección SQL Server."})
     try:
         sign_in = auth.mode(env)
@@ -105,8 +105,9 @@ def pending(env=None, schema_exists: bool | None = None) -> list[dict]:
                 "area": "Inicio de sesión con Microsoft Entra ID", "settings": problem[0], "required": True,
                 "effect": "Solo pueden entrar las cuentas locales: el botón de Microsoft no aparece hasta "
                           "completarlas." + (f" {problem[1]}" if problem[1] else ""),
-                "how": "Datos del registro de la aplicación en Entra ID, en .env (docs/09-inicio-sesion-entra.md). "
-                       "La dirección pública necesita HTTPS (docs/08-acceso-https.md)."})
+                "how": "En Administración → Microsoft Entra ID (los pasos en Microsoft están en esa página), o en "
+                       ".env (docs/09-inicio-sesion-entra.md). La dirección pública necesita HTTPS (docs/08-acceso-https.md)."})
+
     if sign_in in auth.PER_USER and env.get("SOFIBOT_LOCAL_SECRET", "").strip() and identity.local_secret(env) is None:
         items.append({
             "area": "Clave de los tokens", "settings": ["SOFIBOT_LOCAL_SECRET"], "required": False,

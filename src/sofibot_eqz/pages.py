@@ -24,9 +24,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from . import access, auth, config, drafts, identity, projects, ui
+from . import access, auth, config, drafts, identity, projects, ui, visual
 from .formatting import display_value
-from .identity import ROLE_AUTHOR, ROLE_QUERY, ROLE_REVIEWER
+from .identity import ROLE_ADMIN, ROLE_AUTHOR, ROLE_QUERY, ROLE_REVIEWER
 
 log = logging.getLogger("sofibot")
 router = APIRouter()
@@ -57,6 +57,8 @@ def landing(request: Request):
 @router.get("/explore", response_class=HTMLResponse)
 def explore(request: Request):
     who = ui.user(request)
+    if who is not None and ROLE_ADMIN in who.roles and ui.configuring():
+        return RedirectResponse("/admin", 302)  # nothing to explore yet: the first steps
     entra = who is not None
     reports = visible_reports(request)
     roles = set(who.roles) if entra else set()
@@ -68,8 +70,7 @@ def explore(request: Request):
         pending = sum(1 for d in drafts.list_drafts(who.tables(access.load())) if d["status"] == "submitted")
         report_actions.append(f'<a class="button" href="/revision">Revisar ({pending})</a>')
     if querier and query_url():
-        query_card = ('<p>Pregunta a los datos de tus tablas Gold: medidas por dimensiones y periodo, al momento. '
-                      'Desde el portal o desde Claude o Codex.</p><div class="actions">'
+        query_card = ('<p>Pregunta a los datos de tus tablas y obtén la respuesta al momento.</p><div class="actions">'
                       '<a class="button primary" href="/consultas">Consultar</a>'
                       '<a class="button" href="/conectar#consultas">Conectar tu IA</a></div>')
     elif not query_url():
@@ -77,14 +78,13 @@ def explore(request: Request):
     elif not entra:
         query_card = '<p class="meta">Las consultas necesitan el inicio de sesión con Microsoft Entra ID.</p>'
     else:
-        query_card = '<p class="meta">Tu usuario no tiene el rol de consultas (Sofibot.Consultas). Pídelo a un administrador de Sofibot.</p>'
+        query_card = '<p class="meta">Te falta el permiso «Consultar datos con IA». Pídelo a un administrador de Sofibot.</p>'
     greeting = f"Hola, {escape(who.name.split(' ')[0])}" if entra and who.name else "Explorar Sofibot"
-    body = f"""<h1>{greeting}</h1><p class="meta">Qué puedes hacer con Sofibot según tus permisos.</p>
-<div class="cards">
-<article class="card big"><h2>Informes</h2><p>Informes web y Excel sobre las tablas Gold: los publicados que
-puedes ver y los que creas con tu asistente de IA, que nunca ve los datos.</p>
+    body = f"""<div class="hello"><h1>{greeting}</h1><p>¿Qué quieres hacer hoy?</p></div>
+<div class="features">
+<article class="feature">{visual.CHARTS["bars"]}<h2>Informes</h2><p>Ábrelos en la web o en Excel, o crea uno nuevo con tu IA.</p>
 <div class="actions">{''.join(report_actions)}</div></article>
-<article class="card big{'' if querier and query_url() else ' off'}"><h2>Consultas</h2>{query_card}</article>
+<article class="feature{'' if querier and query_url() else ' off'}">{visual.CHARTS["line"]}<h2>Consultas</h2>{query_card}</article>
 </div>"""
     return ui.page(request, "Explorar", body, active="explore")
 
@@ -131,12 +131,15 @@ def reports_page(request: Request):
     if cards:
         listing = f'<div class="cards">{"".join(cards)}</div>'
     elif who is None:
-        listing = "<p>Todavía no hay informes generados. Ver <code>docs/04-crear-informes.md</code>.</p>"
+        listing = ui.empty("report", "Todavía no hay informes generados", "Ver <code>docs/04-crear-informes.md</code>.")
+    elif who.tables(access.load()) == set():
+        listing = ui.empty("lock", "No tienes acceso a ningún informe",
+                           "Si lo necesitas, pide acceso a un administrador de Sofibot.")
     else:
-        listing = "<p>No tienes acceso a ningún informe. Si lo necesitas, pide acceso a un administrador de Sofibot.</p>"
+        listing = ui.empty("report", "Todavía no hay informes para ti",
+                           "Cuando se publique uno sobre tus tablas, aparecerá aquí.")
     notice = (f'<p class="notice {"ok-notice" if ok else "bad-notice"}">{escape(message)}</p>' if message else "")
-    body = (f"<h1>Informes</h1><p class='meta'>Los informes publicados que puedes ver. Se actualizan cada día; "
-            f"con <b>Actualizar ahora</b> los generas al momento con los datos de este instante.</p>"
+    body = (f"{ui.head('Informes', 'Se actualizan cada día. Con <b>Actualizar ahora</b>, al momento.', 'report', 'bars lines donut')}"
             f"{notice}{listing}{create_section(who)}")
     return ui.page(request, "Informes", body, active="informes")
 
@@ -189,23 +192,31 @@ def create_section(who) -> str:
         return ""
     if who is not None and ROLE_AUTHOR not in who.roles:
         return ('<h2 id="crear">Crear informes</h2><p class="meta">Para crear informes con tu asistente de IA '
-                'necesitas el rol de autor (Sofibot.Autor). Pídelo a un administrador de Sofibot.</p>')
+                'necesitas el permiso «Crear informes». Pídelo a un administrador de Sofibot.</p>')
     rows = []
     for draft in drafts.list_drafts():
         if who is not None and who.email not in (draft.get("created_by"), draft.get("submitted_by")):
             continue
         comment = f'<br><span class="meta">Comentario: {escape(draft["comment"])}</span>' if draft.get("comment") else ""
         rows.append(f'<tr><td>{escape(draft["name"] or draft["slug"])}{comment}</td>'
-                    f'<td>{escape(STATUS.get(draft["status"], draft["status"]))}</td>'
+                    f'<td><span class="tag">{escape(STATUS.get(draft["status"], draft["status"]))}</span></td>'
                     f'<td>{escape(", ".join(draft.get("tables", [])))}</td></tr>')
-    table = ("<div class='scroll'><table><tr><th>Borrador</th><th>Estado</th><th>Tablas</th></tr>" + "".join(rows)
-             + "</table></div>") if rows else "<p>Todavía no tienes borradores.</p>"
-    return f"""<h2 id="crear">Crear informes con tu IA</h2>
-<p>Pide el informe a Claude o Codex en lenguaje normal: <em>«un informe de ventas por tienda de los últimos 12 meses,
-con Excel»</em>. Tu asistente solo ve la estructura de tus tablas, nunca los datos. Escribe un borrador y, cuando se lo
-digas, lo envía a revisión; un revisor lo previsualiza y lo publica.</p>
-<div class="actions"><a class="button primary" href="/conectar#informes">Conectar tu IA</a></div>
-<h3>Mis borradores</h3>{table}"""
+    table = ("<h3>Mis borradores</h3><div class='scroll'><table><tr><th>Borrador</th><th>Estado</th><th>Tablas</th></tr>"
+             + "".join(rows) + "</table></div>") if rows else ""
+    return f"""<h2 id="crear">Crear informes con tu IA</h2>{how_it_works()}
+{ASK}
+<div class="actions"><a class="button primary" href="/conectar#informes">Conectar tu IA</a></div>{table}"""
+
+
+ASK = (f'<p class="ask">{ui.svg("chat")}<em>«Crea en Sofibot un informe de ventas por tienda de los últimos 12 meses, '
+       'con Excel»</em></p>')
+
+
+def how_it_works() -> str:
+    return ui.flow(("chat", "Pídelo", "A Claude o Codex, en lenguaje normal."),
+                   ("code", "Tu IA lo escribe", "Solo ve la estructura de tus tablas, nunca los datos."),
+                   ("eye", "Un revisor lo comprueba", "Con una vista previa hecha con los datos reales."),
+                   ("report", "Se publica", "Aparece en Informes y se actualiza cada día."))
 
 
 # --- Queries (functionality 2) ------------------------------------------------------------
@@ -238,14 +249,14 @@ def queries_page(request: Request):
     connect = '<p class="meta">También puedes preguntar desde Claude o Codex: <a href="/conectar#consultas">conecta tu IA</a>.</p>'
 
     def show(message: str, extra: str = ""):
-        return ui.page(request, "Consultas", f"<h1>Consultas</h1>{ui.notice(message)}{extra}", active="consultas")
+        return ui.page(request, "Consultas", f"{ui.head('Consultas', 'Pregunta a los datos de tus tablas.', 'search', 'consultas')}{ui.notice(message)}{extra}", active="consultas")
 
     if not query_url():
         return show("El servicio de consultas no está activado en esta instalación (docs/11-consultas.md).")
     if who is None:
         return show("Las consultas necesitan que cada persona inicie sesión (Microsoft Entra ID o cuenta local).")
     if ROLE_QUERY not in who.roles:
-        return show("Tu usuario no tiene el rol de consultas (Sofibot.Consultas). Pídelo a un administrador de Sofibot.")
+        return show("Te falta el permiso «Consultar datos con IA». Pídelo a un administrador de Sofibot.")
     token = auth.api_token(request)
     if token is None and who.via == "local":
         return show("Las consultas con una cuenta local necesitan SOFIBOT_LOCAL_SECRET en el portal y en el servicio "
@@ -261,7 +272,7 @@ def queries_page(request: Request):
         return show(f"El servicio de consultas ha rechazado la petición: {catalog.get('detail', status)}")
     tables = catalog.get("tables", {})
     if not tables:
-        return show("No tienes tablas consultables: tus roles no incluyen ninguna tabla del catálogo.", connect)
+        return show("No tienes tablas consultables: tus permisos de lectura no incluyen ninguna tabla del catálogo.", connect)
     params = request.query_params
     table = params.get("tabla") if params.get("tabla") in tables else next(iter(tables))
     spec = tables[table]
@@ -282,9 +293,9 @@ def queries_page(request: Request):
         result_html = run_and_render(token, payload, spec)
     elif params.get("run"):
         result_html = ui.notice("Elige al menos una medida.")
-    body = f"""<h1>Consultas</h1><p class="meta">Medidas por dimensiones de las tablas que tus roles permiten.
-Las consultas quedan registradas (quién y qué se pidió, nunca los valores).</p>
-{query_form(tables, table, spec, chosen_measures, chosen_dims, params)}{result_html}{connect}"""
+    body = f"""{ui.head("Consultas", "Elige qué medir y cómo agruparlo.", "search", "consultas")}
+{query_form(tables, table, spec, chosen_measures, chosen_dims, params)}{result_html}{connect}
+<p class="meta">Queda registrado quién pregunta y qué pide, nunca los valores.</p>"""
     return ui.page(request, "Consultas", body, active="consultas")
 
 
@@ -306,17 +317,19 @@ def query_form(tables, table, spec, measures, dims, params) -> str:
                   f'<label>Desde <input type="month" name="desde" value="{escape(params.get("desde", ""))}"></label>'
                   f'<label>Hasta <input type="month" name="hasta" value="{escape(params.get("hasta", ""))}"></label></fieldset>')
     rules = "".join(f"<li>{escape(rule)}</li>" for rule in spec.get("rules", []))
-    return f"""<form class="grid" method="get" action="/consultas">
+    used = any(params.get(name) for name in ("fdim", "fval", "orden", "limite"))
+    extra = f"""<div class="grid"><fieldset><legend>Filtro</legend><label>Dimensión <select name="fdim">{options(dims_items, params.get("fdim", ""))}</select></label>
+<label>Valores, separados por comas <input type="text" name="fval" value="{escape(params.get("fval", ""))}"></label></fieldset>
+<fieldset><legend>Orden y límite</legend><label>Ordenar por <select name="orden">{options(order_items, params.get("orden", ""))}</select></label>
+<label><input type="checkbox" name="asc" value="1"{" checked" if params.get("asc") == "1" else ""}> Ascendente</label>
+<label>Filas máximas <input type="number" min="1" name="limite" value="{escape(params.get("limite", ""))}"></label></fieldset></div>"""
+    return f"""<form class="grid panel" method="get" action="/consultas">
 <label>Tabla <select name="tabla">{options([(k, k) for k in tables], table)}</select></label>
 <p class="meta" style="grid-column:span 2">{escape(spec.get("description", ""))}{f"<ul>{rules}</ul>" if rules else ""}</p>
 <fieldset><legend>Medidas</legend>{boxes("m", spec["measures"], measures)}</fieldset>
 <fieldset><legend>Agrupar por</legend>{boxes("d", spec["dimensions"], dims) or '<span class="meta">Sin dimensiones</span>'}</fieldset>
 {period}
-<fieldset><legend>Filtro</legend><label>Dimensión <select name="fdim">{options(dims_items, params.get("fdim", ""))}</select></label>
-<label>Valores, separados por comas <input type="text" name="fval" value="{escape(params.get("fval", ""))}"></label></fieldset>
-<fieldset><legend>Orden y límite</legend><label>Ordenar por <select name="orden">{options(order_items, params.get("orden", ""))}</select></label>
-<label><input type="checkbox" name="asc" value="1"{" checked" if params.get("asc") == "1" else ""}> Ascendente</label>
-<label>Filas máximas <input type="number" min="1" name="limite" value="{escape(params.get("limite", ""))}"></label></fieldset>
+<div style="grid-column:1/-1">{ui.fold("Filtrar, ordenar y limitar", extra, name="gear", open=used)}</div>
 <div class="actions"><button class="primary" name="run" value="1">Consultar</button>
 <span class="meta">Si cambias de tabla, pulsa Consultar para ver sus medidas.</span></div></form>"""
 
@@ -400,10 +413,11 @@ def connection_file():
     return connection_settings()
 
 
+AI_ICONS = {"Claude Desktop": "desktop", "Claude Code": "terminal", "Codex": "code"}
 AIS = [("Claude Desktop", "https://claude.ai/download",
-        "La aplicación de escritorio de Claude. La más sencilla para la mayoría de personas."),
+        "La aplicación de escritorio. La más sencilla."),
        ("Claude Code", "https://docs.anthropic.com/en/docs/claude-code/setup",
-        "Claude en la terminal o en VS Code. Para perfiles técnicos y para crear informes."),
+        "En la terminal o en VS Code. Para perfiles técnicos."),
        ("Codex", "https://github.com/openai/codex", "El asistente de OpenAI, en la terminal o en VS Code.")]
 
 
@@ -414,25 +428,25 @@ def connect_page(request: Request):
     settings = connection_settings()
     mine = []
     if settings["informes"] and (who is None or ROLE_AUTHOR in who.roles):
-        mine.append("crear informes (tu IA ve solo la estructura de tus tablas, nunca datos)")
+        mine.append("crear informes")
     if settings["consultas"] and (who is None or ROLE_QUERY in who.roles):
-        mine.append("consultar datos de tus tablas (tu IA recibe los resultados)")
+        mine.append("consultar datos")
     if not mine:
-        body = ("<h1>Conectar tu IA</h1>" + ui.notice(
-            "Tu usuario no tiene ningún conector disponible: pide a un administrador de Sofibot el rol de autor de informes "
-            "(Sofibot.Autor) o de consultas (Sofibot.Consultas)."))
+        body = (ui.head("Conectar tu IA", "Usa Sofibot desde la IA con la que ya trabajas.", "spark", "ia") + ui.notice(
+            "Tu usuario no tiene ningún conector disponible: pide a un administrador de Sofibot el permiso "
+            "«Crear informes» o «Consultar datos con IA»."))
         return ui.page(request, "Conectar tu IA", body, active="conectar")
     local = who is not None and who.via == "local"
     direct = direct_available(who)
     if local:
-        installed = f"""<p>Has entrado con una cuenta local de Sofibot, sin Microsoft: el conector se identifica con un
-<b>token personal</b>. Genera uno y copia la configuración que se muestra.</p>
+        installed = f"""<p>Con una cuenta local, el conector se identifica con un <b>token personal</b>.
+Genera uno y copia la configuración que se muestra.</p>
 <form method="post" action="/conectar/token"><input type="hidden" name="csrf" value="{escape(csrf_token(request))}">
 <button class="primary">Generar token personal</button></form>
 <p class="meta">El token dura {identity.token_days()} días y da a tu IA tus mismos permisos: guárdalo como una contraseña.
 Sofibot no lo guarda y no puede volver a mostrarlo. Al cambiar la contraseña de la cuenta, todos sus tokens dejan de valer.</p>"""
     elif exe:
-        installed = """<ol><li><a class="button primary" href="/descargas/sofibot-conectar.zip">Descargar el conector de Sofibot</a></li>
+        installed = """<ol class="guide"><li><a class="button primary" href="/descargas/sofibot-conectar.zip">Descargar el conector de Sofibot</a></li>
 <li>Abre el fichero descargado (<code>sofibot-conectar.zip</code>) y pulsa <b>Extraer todo</b>.</li>
 <li>En la carpeta extraída, haz <b>doble clic en <code>sofibot-mcp.exe</code></b>. Si Windows avisa de que el programa
 no es conocido: <em>Más información → Ejecutar de todas formas</em>.</li>
@@ -440,7 +454,7 @@ no es conocido: <em>Más información → Ejecutar de todas formas</em>.</li>
 <li>Cuando diga <b>Listo</b>, cierra y vuelve a abrir tu IA.</li></ol>
 <details><summary>Qué hace exactamente el conector</summary>
 <ul><li>Se copia a <code>%LOCALAPPDATA%\\Sofibot\\sofibot-mcp.exe</code>. No necesita permisos de administrador ni instala nada más.</li>
-<li>Te pide iniciar sesión con Microsoft y pregunta a Sofibot qué puedes usar con tus roles.</li>
+<li>Te pide iniciar sesión con Microsoft y pregunta a Sofibot qué puedes usar con tus permisos.</li>
 <li>Busca tus IAs y añade los conectores de Sofibot a su configuración, guardando antes una copia de cada fichero
 (<code>….antes-de-sofibot-&lt;fecha&gt;</code>):
 <ul><li>Claude Desktop: <code>%APPDATA%\\Claude\\claude_desktop_config.json</code></li>
@@ -480,13 +494,12 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
 
         url = mcp_informes.base_url(request) + mcp_informes.PATH
         public = url.startswith("https://") and not any(host in url for host in ("//localhost", "//127.0.0.1"))
-        how = {"Claude Code": "En la terminal o en VS Code. Se conecta directamente a Sofibot: no se instala nada.",
-               "Codex": "El asistente de OpenAI. Se conecta directamente a Sofibot: no se instala nada.",
-               "Claude Desktop": "La aplicación de escritorio de Claude. Con la extensión de Sofibot, que se instala "
-                                 "con doble clic." if exe else "La aplicación de escritorio de Claude."}
+        how = {"Claude Code": "En la terminal o en VS Code. No se instala nada.",
+               "Codex": "El asistente de OpenAI. No se instala nada.",
+               "Claude Desktop": "La aplicación de escritorio. Se instala con doble clic." if exe else "La aplicación de escritorio."}
         anchors = {"Claude Code": "claude-code", "Codex": "codex", "Claude Desktop": "claude-desktop"}
         cards = "".join(
-            f'<article class="card"><h3>{escape(name)}</h3><p>{escape(how[name])}</p><div class="actions">'
+            f'<article class="card">{ui.icon(AI_ICONS[name])}<h3>{escape(name)}</h3><p>{escape(how[name])}</p><div class="actions">'
             f'<a class="button primary" href="#{anchors[name]}">Ver los pasos</a>'
             f'<a class="button" href="{escape(link)}" target="_blank" rel="noopener">Instalarla</a></div></article>'
             for name, link, _ in AIS)
@@ -494,7 +507,7 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
         if exe:
             desktop_ways.append(f"""<h3>Opción A · Extensión de Sofibot (recomendada)</h3>
 <p>Funciona aunque Sofibot solo se pueda abrir desde la red de la empresa.</p>
-<ol><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a>
+<ol class="guide"><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a>
 (descarga la extensión de Sofibot, con la dirección de esta instalación)</li>
 <li>Haz <b>doble clic</b> en el fichero descargado (<code>sofibot-informes.mcpb</code>). Claude Desktop se abre y
 muestra la extensión: pulsa <b>Instalar</b>.</li>
@@ -507,7 +520,7 @@ equipo: nunca contraseñas ni datos.</p>""")
             desktop_ways.append(f"""<h3>Opción {"B" if exe else "A"} · Conector desde la propia aplicación</h3>
 <p>Solo si Sofibot está publicado en internet: Claude Desktop y claude.ai se conectan desde los servidores de
 Anthropic, no desde tu equipo.</p>
-<ol><li>En Claude, abre <b>Configuración → Conectores</b> y pulsa <b>Añadir conector personalizado</b>.</li>
+<ol class="guide"><li>En Claude, abre <b>Configuración → Conectores</b> y pulsa <b>Añadir conector personalizado</b>.</li>
 <li>Nombre: <code>Sofibot informes</code>. URL: <code>{escape(url)}</code>. Pulsa <b>Añadir</b> y después <b>Conectar</b>.</li>
 <li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
 <p class="meta">Con un plan de empresa de Claude, un administrador puede añadir el conector una vez para todos.</p>""")
@@ -522,36 +535,39 @@ Anthropic, no desde tu equipo.</p>
                 "tus mismos permisos. El conector anterior de Sofibot sigue funcionando mientras tanto"
                 + (" y es el que permite consultar datos" if queries else "") + ": quien ya lo tiene no tiene que "
                 "cambiar nada.")
-        steps = direct_section(request, who) + f'<h2 id="claude-desktop">Claude Desktop</h2>{desktop}'
+        steps = (direct_section(request, who)
+                 + ui.fold("Claude Desktop", desktop, name="desktop", id="claude-desktop")
+                 + ui.fold("Cómo se conecta cada una", f"<p>{both}</p>"))
         quick = ""
         if exe:
             last = ("Se abre Sofibot y queda conectado (si te lo pide, entra con tu cuenta)."
                     if mcp_informes.auto_authorize() else "Se abre Sofibot: entra si te lo pide y pulsa <b>Autorizar</b>.")
-            quick = f"""<div class="notice"><p><b>¿Usas Claude Desktop?</b> Conéctalo con un botón:</p>
+            quick = f"""<div class="panel"><h2>¿Usas Claude Desktop? Conéctalo con un botón</h2>
 <p><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a></p>
-<ol><li>Abre el fichero que se descarga (en la barra de descargas del navegador).</li>
+<ol class="guide"><li>Abre el fichero que se descarga (en la barra de descargas del navegador).</li>
 <li>Claude Desktop pregunta si quieres instalar Sofibot: pulsa <b>Instalar</b>.</li>
 <li>{last}</li></ol></div>
 """
         intro = quick + f"""<h2>¿Qué IA usas?</h2><div class="cards">{cards}</div>
-<div class="notice"><p><b>Cómo se conecta cada una</b></p><p>{both}</p></div>
-"""
+<h2>Los pasos de cada una</h2>"""
     else:
-        cards = "".join(f'<article class="card"><h3>{escape(name)}</h3><p>{escape(text)}</p>'
+        cards = "".join(f'<article class="card">{ui.icon(AI_ICONS[name])}<h3>{escape(name)}</h3><p>{escape(text)}</p>'
                         f'<div class="actions"><a class="button" href="{escape(link)}" target="_blank" rel="noopener">'
                         f'Instalarla</a></div></article>' for name, link, text in AIS)
         intro = f"""<h2>1 · Ten instalada tu IA</h2><p class="meta">Si ya tienes una, pasa al paso 2.</p>
 <div class="cards">{cards}</div>"""
         steps = f"<h2>2 · Conectar</h2>{installed}"
-    body = f"""<h1>Conectar tu IA</h1>
-<p>Usa Sofibot desde la IA con la que ya trabajas. Con tus permisos podrás: {"; ".join(escape(m) for m in mine)}.</p>
+    manual_html = "" if local else ui.fold("Configuración manual (avanzado)", where + blocks, name="gear", open=not exe and not direct)
+    author = settings["informes"] and (who is None or ROLE_AUTHOR in who.roles)
+    ask_data = f'<p class="ask">{ui.svg("chat")}<em>«¿Qué puedo consultar en Sofibot?»</em></p>' if queries else ""
+    body = f"""{ui.head("Conectar tu IA", f"Usa Sofibot desde la IA con la que ya trabajas para {escape(' y '.join(mine))}.", "spark", "ia")}
 {intro}
 {steps}
-<h2>Probarlo</h2><p>En tu IA, pide por ejemplo: <em>«Crea en Sofibot un informe de ventas por mes con Excel»</em>{
-    " o <em>«¿Qué puedo consultar en Sofibot?»</em>" if queries else ""}. Tu IA escribe un borrador; una persona con
-permiso de revisión lo previsualiza y lo publica en <b>Informes</b>.</p>
-{"" if local else f'<details{" open" if not exe and not direct else ""}><summary><b>Configuración manual (avanzado)</b></summary>{where}{blocks}</details>'}
-<p class="meta">Los datos que consulta tu IA llegan a su proveedor: úsala solo con la cuenta de IA que autorice la empresa.</p>"""
+{manual_html}
+<h2 id="informes">Ya conectada: pide tu primer {"informe" if author else "dato"}</h2>
+{ASK if author else ""}{ask_data}{how_it_works() if author else ""}
+<p class="meta">{"Al consultar datos, los resultados llegan al proveedor de tu IA: ú" if queries else "Ú"}sala solo con la cuenta
+de IA que autorice la empresa.</p>"""
     return ui.page(request, "Conectar tu IA", body, active="conectar")
 
 
@@ -568,20 +584,18 @@ def direct_section(request: Request, who) -> str:
     if not direct_available(who):
         return ""
     url = escape(mcp_informes.base_url(request) + mcp_informes.PATH)
-    return f"""<h2 id="claude-code">Claude Code</h2>
-<ol><li><b>Añade Sofibot a Claude Code</b>, una sola vez: copia esto en PowerShell y pulsa Enter.
-<pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre>
-<p class="meta">¿Trabajas en la carpeta del repositorio de Sofibot? Sáltate este paso: ya viene configurado. Al abrir
-Claude Code allí la primera vez, pulsa <b>Trust workspace</b>.</p></li>
+    code = f"""<ol class="guide"><li><b>Añade Sofibot a Claude Code</b>, una sola vez: copia esto en PowerShell y pulsa Enter.
+<pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre></li>
 <li>En Claude Code, escribe <code>/mcp</code>, elige <b>sofibot-informes</b> y pulsa <b>Authenticate</b>.</li>
-<li>Se abre el navegador en Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>. Ya está: no tendrás que repetirlo.</li></ol>
-<h2 id="codex">Codex</h2>
-<ol><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
+<li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>. No tendrás que repetirlo.</li></ol>
+<p class="meta">¿Trabajas en la carpeta del repositorio de Sofibot? Sáltate el paso 1: ya viene configurado. Al abrir
+Claude Code allí la primera vez, pulsa <b>Trust workspace</b>.</p>"""
+    codex = f"""<ol class="guide"><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
 <pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>
-<li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre>
-Se abre el navegador en Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
-<p class="meta">La conexión directa es para crear informes: tu IA ve la estructura de tus tablas, nunca datos.
-Dirección de Sofibot para tu IA: <code>{url}</code></p>"""
+<li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre></li>
+<li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>"""
+    return (ui.fold("Claude Code", code, name="terminal", id="claude-code")
+            + ui.fold("Codex", codex, name="code", id="codex"))
 
 
 def csrf_token(request: Request) -> str:
@@ -630,7 +644,7 @@ async def personal_token(request: Request):
 <h2>Configura tu IA</h2><p>{where} Después pega el bloque de tu IA: Claude Desktop en <em>Configuración → Desarrollador →
 Editar configuración</em>, Claude Code con el comando en PowerShell y Codex al final de
 <code>%USERPROFILE%\\.codex\\config.toml</code> (cambia <code>SOFIBOT_AI</code> a <code>codex</code>). Reinicia la IA.</p>
-{blocks or ui.notice("Tus roles no incluyen ningún conector (Sofibot.Autor o Sofibot.Consultas) o no están activados.")}
+{blocks or ui.notice("Te falta el permiso «Crear informes» o «Consultar datos con IA», o no están activados.")}
 <p class="meta">Quien tenga este token actúa en Sofibot como tú: no lo compartas ni lo subas a ningún repositorio.</p>"""
     response = ui.page(request, "Tu token personal", body, active="conectar")
     response.headers["Cache-Control"] = "no-store"
@@ -700,14 +714,16 @@ def download_exe():
 
 LANDING = """<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Sofibot</title><style>""" + ui.STYLE + """
-.hero{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
-background:linear-gradient(135deg,#2C3968 0%,#2C3968 55%,#279CDB 100%);color:#fff}
-.hero section{max-width:560px}.hero h1{font-size:40px;margin:0 0 8px;font-weight:500}.hero p{font-size:17px;opacity:.92}
-.hero .button{background:#fff;color:#2C3968;border:0;padding:12px 20px;font-size:16px;margin-top:16px}
-.hero ul{padding-left:18px;opacity:.92}.hero .bar{width:64px;height:5px;background:#D16B1B;border-radius:3px;margin-bottom:18px}
-</style></head><body><div class="hero"><section><div class="bar"></div><h1>Sofibot</h1>
-<p>Informes y consultas sobre los datos de la empresa, con inteligencia artificial y con los permisos de cada persona.</p>
-<ul><li>Informes web y Excel publicados para ti.</li><li>Crea informes con tu asistente de IA, sin que vea los datos.</li>
-<li>Pregunta a los datos de tus tablas, al momento.</li></ul>
-<a class="button" href="/auth/login?next=/explore">Iniciar sesión con Microsoft</a>
-<p class="meta" style="color:#fff;opacity:.75">Usa tu cuenta de la empresa.</p></section></div></body></html>"""
+body{background:#fff}header{justify-content:space-between}header .button{margin:8px 0;background:#fff;border-color:#fff}
+.hero{text-align:center;padding:52px 20px 0;background:radial-gradient(38% 60% at 36% 22%,rgba(39,156,219,.26),transparent 72%),radial-gradient(30% 48% at 68% 12%,rgba(209,107,27,.20),transparent 72%)}.hero h1{font-size:clamp(36px,5.4vw,72px);line-height:1.06;letter-spacing:-.03em;margin:0 auto 16px;text-wrap:balance}.hero h1 em{font-style:normal;color:var(--orange)}
+.hero p{font-size:clamp(17px,1.6vw,21px);color:var(--soft);margin:0 auto}.hero .button{padding:13px 28px;font-size:16px;margin-top:24px}.hero .meta{font-size:14px;margin-top:10px}
+.hero canvas{display:block;width:100%;height:clamp(280px,48vh,520px);margin-top:12px}
+.features{padding:40px clamp(16px,3vw,48px) 56px}
+</style></head><body><header><span class="brand">Sofibot</span><a class="button" href="/auth/login?next=/explore">Entrar</a></header>
+<div class="hero"><h1>Tus datos, en informes <em>claros.</em></h1>
+<p>Informes y consultas de la empresa, con los permisos de cada persona.</p>
+<a class="button primary" href="/auth/login?next=/explore">Iniciar sesión con Microsoft</a>
+<p class="meta">Usa tu cuenta de la empresa.</p>""" + visual.PARTICLES + """</div>
+<div class="features"><article class="feature">""" + visual.CHARTS["bars"] + """<h2>Informes listos para ti</h2><p>En la web y en Excel, siempre al día.</p></article>
+<article class="feature">""" + visual.CHARTS["line"] + """<h2>Créalos con tu IA</h2><p>Pídelos en lenguaje normal. Tu IA nunca ve los datos.</p></article>
+<article class="feature">""" + visual.CHARTS["dots"] + """<h2>Pregunta a tus datos</h2><p>La respuesta, al momento.</p></article></div></body></html>"""

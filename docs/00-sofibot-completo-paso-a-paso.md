@@ -49,7 +49,7 @@ desde la carpeta de Sofibot). Solo cambian estos:
 | B · Entra ID | Administrador de Entra ID | Registrar la aplicación (solo el inicio de sesión): una checklist |
 | C · Inicio de sesión e informes con IA | Sistemas | Configurar `.env`, nombrar al primer administrador y probar |
 | D · Consultas | DBA y sistemas, con Datasofi | Segundo login, catálogo y servicio de consultas |
-| E · Permisos y usuarios | Administrador de Sofibot | Roles de datos, sus tablas y los roles de cada persona, desde el portal |
+| E · Permisos y usuarios | Administrador de Sofibot | Permisos de lectura, sus tablas y los roles de cada persona, desde el portal |
 
 ## Antes de empezar: qué necesitas
 
@@ -223,9 +223,8 @@ esa persona, el menú tiene **Administración** (no hace falta volver a iniciar 
 El resto de personas y roles se gestionan desde el portal (parte E). Este comando solo hace
 falta para el primero, o si alguna vez nadie queda con `Sofibot.Admin`.
 
-**Cuenta de pruebas `supersofi`.** Ya viene creada: entra con usuario y contraseña, sin
-Microsoft, con todos los roles (la contraseña la entrega Datasofi aparte). Comprobarlo:
-`docker compose run --rm sofibot sofibot local-account`.
+Si ya creasteis el primer administrador en la pantalla **Bienvenido a Sofibot**
+([09 · Primer arranque](09-inicio-sesion-entra.md#primer-arranque-el-administrador-desde-el-navegador)), este paso está hecho.
 
 **Recomendado: administrador de emergencia.** Una cuenta local entra con usuario y contraseña,
 sin pasar por Microsoft, por si un día falla Entra ID. Con `--totp`, además pide el código de
@@ -239,7 +238,7 @@ Muestra la contraseña **una sola vez**: guardadla en el gestor de contraseñas 
 Después muestra un código QR: escaneadlo con la aplicación del móvil y escribid el código que
 aparece. Desde ese momento, la página de entrada ofrece también usuario y contraseña.
 Sin `--roles`, es una cuenta de **acceso total**: todos los roles y todas las tablas Gold, sin
-esperar a configurar Permisos por tabla ([09 · Cuentas de acceso total](09-inicio-sesion-entra.md#cuentas-de-acceso-total)). Detalle y
+esperar a configurar Lectura de tablas ([09 · Cuentas de acceso total](09-inicio-sesion-entra.md#cuentas-de-acceso-total)). Detalle y
 precauciones: [09 · Cuentas locales](09-inicio-sesion-entra.md#cuentas-locales-sin-entra-id).
 
 ---
@@ -313,39 +312,39 @@ entrar** una vez después de este paso.
 
 # Parte E · Permisos y usuarios (administrador de Sofibot)
 
-Todo se hace en el portal, con `Sofibot.Admin`. Primero los roles de datos y sus tablas;
+Todo se hace en el portal, con `Sofibot.Admin`. Primero los permisos de lectura y sus tablas;
 después las personas. Los cambios se aplican al momento, sin reiniciar ni volver a iniciar
-sesión, y quedan registrados con tu correo. Detalle: [09 · Entra ID](09-inicio-sesion-entra.md#9-roles-de-datos-permisos-por-tabla-y-usuarios).
+sesión, y quedan registrados con tu correo. Detalle: [09 · Entra ID](09-inicio-sesion-entra.md#9-permisos-de-lectura-de-tablas-y-usuarios).
 
-## Paso E1 · Roles de datos: qué tablas ve cada uno
+## Paso E1 · Permisos de lectura: qué tablas ve cada uno
 
-**Administración → Permisos por tabla**.
+**Administración → Lectura de tablas**.
 
-- Una fila por perfil de acceso a datos: escribe su nombre en "Nuevo rol de datos" (sin
+- Una fila por perfil de acceso a datos: escribe su nombre en "Nuevo permiso" (sin
   espacios ni acentos: `Direccion`, `Ventas`, `Tiendas`…) y marca sus tablas Gold (o
-  *Todas*). Guardar. Repetir con cada rol.
-- La última columna muestra qué informes verá cada rol.
+  *Todas*). Guardar. Repetir con cada permiso.
+- La última columna muestra qué informes verá quien lo tenga.
 
-## Paso E2 · Usuarios y sus roles
+## Paso E2 · Usuarios y sus permisos
 
 **Administración → Usuarios**.
 
 - Una fila por persona: escribe su **correo de Microsoft** en la última fila y marca sus
-  roles. Guardar. Repetir con cada persona.
-- Roles de funcionalidad: `Autor` (crear informes con IA), `Revisor` (revisar y publicar),
-  `Consultas` (consultar datos), `Admin` (esta administración).
-- Roles de datos: los del paso E1. Todos necesitan al menos uno para ver algo.
-- Añade también tus propios roles de datos si vas a ver informes.
+  permisos. Guardar. Repetir con cada persona.
+- Permisos de funcionalidad (qué puede hacer): *Crear informes*, *Revisar informes* (y publicarlos),
+  *Consultar datos con IA* y *Administrar Sofibot* (esta administración).
+- Permisos de lectura de tablas (qué ve): los del paso E1. Todos necesitan al menos uno para ver algo.
+- Añade también tus propios permisos de lectura si vas a ver informes.
 
-| Perfil típico | Roles |
+| Perfil típico | Permisos |
 |---|---|
-| Solo ve informes | un rol de datos |
-| Consulta datos con su IA | `Consultas` + rol de datos |
-| Escribe informes con su IA | `Autor` + rol de datos |
-| Revisa y publica informes | `Revisor` + rol de datos |
-| Administra Sofibot | `Admin` (+ rol de datos) |
+| Solo ve informes | un permiso de lectura |
+| Consulta datos con su IA | *Consultar datos con IA* + uno de lectura |
+| Escribe informes con su IA | *Crear informes* + uno de lectura |
+| Revisa y publica informes | *Revisar informes* + uno de lectura |
+| Administra Sofibot | *Administrar Sofibot* (+ uno de lectura) |
 
-✅ **Bien si** una persona con un rol de datos entra y ve en **Informes** solo los informes
+✅ **Bien si** una persona con un permiso de lectura entra y ve en **Informes** solo los informes
 de sus tablas.
 
 ## Paso E3 · Comprobar la parte técnica
@@ -389,7 +388,7 @@ en el PC.
 | Prueba | Resultado esperado |
 |---|---|
 | Entrar con una persona que no está en Usuarios | Entra, pero no ve ningún informe (con asignación exigida en B6, Microsoft no la deja pasar: `AADSTS50105`) |
-| Entrar con un rol de datos | Ve solo los informes de sus tablas |
+| Entrar con un permiso de lectura | Ve solo los informes de sus tablas |
 | Consultas → una consulta sencilla | Tabla con resultados; en *Administración* no aparece ningún valor |
 | Autor: pedir a Claude un informe | Aparece el borrador en **Revisión** |
 | Revisor: vista previa y publicar | El informe aparece en **Informes** para quien tenga sus tablas |
@@ -406,7 +405,7 @@ en el PC.
 | `AADSTS7000215` / `invalid_client` en el log | Secreto incorrecto o caducado: nuevo secreto y cambiar `ENTRA_CLIENT_SECRET` |
 | Consultas: «Tu sesión para consultas ha caducado» | Normal cada hora, o tras activar el servicio: **Volver a entrar** |
 | Consultas: «no está activado» | Falta `SOFIBOT_QUERY_URL` en `.env` (paso D4) |
-| Consultas: «No tienes tablas consultables» | Sus roles de datos no tienen tablas del catálogo (pasos D3, E1 y E2) |
+| Consultas: «No tienes tablas consultables» | Sus permisos de lectura no tienen tablas del catálogo (pasos D3, E1 y E2) |
 | Entra pero no ve nada, o no tiene Administración | No está en Usuarios o su correo no es el de Microsoft (paso E2; el primer administrador, paso C3) |
 | El conector de Claude dice `Audience doesn't match` | El ámbito del paso B3 no es `api://<id. de cliente>/access_as_user` |
 | El conector de Claude dice `certificate verify failed` | Falta `SOFIBOT_CA_BUNDLE` (paso E4) |

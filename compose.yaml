@@ -7,6 +7,7 @@ services:
     image: datasofi/sofibot-eqz:0.2.3
     env_file:
       - path: .env
+        required: false
       # Producción en Linux: contraseñas y tokens fuera de esta carpeta, solo legibles por root
       # (docs/00-instalacion-con-imagen.md#producción-en-linux-secretos-fuera-de-la-carpeta).
       - path: ${SOFIBOT_SECRETS_DIR:-/etc/sofibot}/secretos.env

@@ -24,14 +24,14 @@ separado: ver [11 · Consultas de datos](11-consultas.md).
 
 ## Roles
 
-Se dan a cada persona en **Administración → Usuarios** ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md#roles-de-las-funcionalidades)):
+Se dan a cada persona en **Administración → Usuarios** ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md#permisos-de-funcionalidad)):
 
 | Rol (valor) | Qué permite |
 |---|---|
 | `Sofibot.Autor` | Usar la API de informes: esquema y borradores de sus tablas |
 | `Sofibot.Revisor` | Página `/revision` del portal: vista previa, publicar o rechazar |
 
-Además, cada persona necesita uno o varios **roles de datos** (con sus tablas en `acceso/permisos.json`), como
+Además, cada persona necesita uno o varios **permisos de lectura** (con sus tablas en `acceso/permisos.json`), como
 para ver informes. Un revisor no puede publicar un borrador que haya enviado él mismo
 (salvo con `SOFIBOT_REVIEW_OWN=1`).
 

@@ -96,7 +96,7 @@ Server**, sin editar `.env` ni reiniciar:
 - **Probar y guardar** comprueba la conexión (mientras, la página muestra una rueda girando) y
   solo guarda si funciona; **Guardar sin probar**, para dejarla lista antes de que haya red;
 - lo guardado **sustituye** a `.env` y queda en `ajustes/sqlserver.json` del servidor (fuera de
-  git, solo lo lee el portal). **Volver a usar solo .env** lo borra.
+  git, solo lo lee el portal), con la contraseña cifrada ([06](06-seguridad.md#credenciales)). **Volver a usar solo .env** lo borra.
 
 Es la conexión del portal (informes, comprobación, contrato de esquema). El servicio de
 consultas sigue usando la suya, en `.env.consultas`. En Linux, la carpeta `ajustes/` debe ser

@@ -15,7 +15,9 @@ SOFIBOT_LOCAL_ACCOUNTS chooses which kinds may sign in (both by default). A TOTP
 from the administration page starts with a temporary password: at its first sign-in its owner
 chooses a password and scans the QR code (/auth/activar), so only they ever see the secret.
 
-Without SOFIBOT_AUTH: basic if SOFIBOT_VIEWER_PASSWORD is set, none otherwise. "entra" and
+Without SOFIBOT_AUTH: basic if SOFIBOT_VIEWER_PASSWORD is set; otherwise local, so that a new
+installation is never open: its first start creates the administrator (primer_arranque.py), and
+saving Entra ID in Administración turns on entra (portal_settings.py). "none" only if set. "entra" and
 "local" are the per-user modes: each person has roles, the administration page exists.
 
 With Entra ID and the query service configured (SOFIBOT_QUERY_URL), sign-in also obtains an
@@ -39,7 +41,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import access, identity
+from . import access, identity, visual
 
 MODES = ("none", "basic", "entra", "local")
 PER_USER = ("entra", "local")
@@ -110,7 +112,7 @@ def forget_api_token(request: Request) -> None:
 def mode(env=os.environ) -> str:
     value = env.get("SOFIBOT_AUTH", "").strip().lower()
     if not value:
-        return "basic" if env.get("SOFIBOT_VIEWER_PASSWORD") else "none"
+        return "basic" if env.get("SOFIBOT_VIEWER_PASSWORD") else "local"
     if value not in MODES:
         raise RuntimeError(f"SOFIBOT_AUTH must be one of {', '.join(MODES)}")
     return value
@@ -237,7 +239,13 @@ def safe_next(value: str | None) -> str:
 
 @router.get("/login")
 def login(request: Request, next: str | None = None, error: str = ""):
-    """With local accounts: a page with both ways in. With Entra ID alone: straight to Microsoft."""
+    """With local accounts: a page with both ways in. With Entra ID alone: straight to Microsoft.
+    Before there is any administrator, and no other way in yet: the first-start page (primer_arranque.py)."""
+    from .primer_arranque import needs_setup
+
+    setup = needs_setup()
+    if setup and not entra_ready():
+        return RedirectResponse("/auth/inicio", 302)
     if not local_accounts_on():
         if entra_ready():
             return microsoft(request, next)
@@ -253,14 +261,44 @@ def login(request: Request, next: str | None = None, error: str = ""):
                "3": "El formulario ha caducado: vuelve a intentarlo.",
                "4": "La contraseña temporal de esta cuenta ha caducado. Pide a un administrador de Sofibot que "
                     "la restablezca."}.get(error, "")
-    body = LOGIN.format(
+    active = active_ways()
+    body = LOGIN.format(ways=ways_html(active), viz=" ".join(active),
         microsoft=(f'<a class="ms" href="/auth/microsoft?next={escape(quote(safe_next(next)))}">Iniciar sesión con Microsoft</a>'
                    '<p class="or">o con una cuenta local de Sofibot</p>') if entra else "",
         error=f'<p class="error" role="alert">{escape(message)}</p>' if message else "",
-        warning=PLAIN_HTTP if plain_http_from_network(request) else "",
+        warning=(PLAIN_HTTP if plain_http_from_network(request) else "") + (
+            '<p class="note"><b>¿Primera vez?</b> Todavía no hay ningún administrador: '
+            '<a class="other" href="/auth/inicio">crear el administrador</a>.</p>' if setup else ""),
         csrf=escape(token), next=escape(safe_next(next)))
     return HTMLResponse(PAGE.format(title="Iniciar sesión", message="", action=body).replace("<p></p>", ""),
                         401 if error == "1" else 429 if error == "2" else 200)
+
+
+def active_ways() -> list[str]:
+    """The ways to sign in that somebody can use now: local accounts of each kind, Entra ID."""
+    def some(kind: str) -> bool:
+        try:
+            return kind in access.enabled_kinds() and bool(access.read_accounts(kind))
+        except access.PermissionsError:
+            return False
+
+    return [way for way, on in (("contrasena", some(access.PASSWORD)), ("totp", some(access.TOTP)), ("entra", entra_ready())) if on]
+
+
+def ways_html(active: list[str]) -> str:
+    """Every way to sign in and whether it is active here. Never says who has an account."""
+    from . import ui
+
+    rows = "".join(
+        f'<li class="{"on" if way in active else "off"}"><i class="icon">{ui.svg(icon, 20)}</i><span><b>{title}</b>'
+        f'{hint if way in active else off}</span><em>{"Activa" if way in active else "Sin activar"}</em></li>'
+        for way, icon, title, hint, off in (
+            ("contrasena", "user", "Usuario y contraseña", "Con una cuenta local de Sofibot.", "Cuentas locales de Sofibot."),
+            ("totp", "mobile", "Contraseña y código del móvil", "Entra con tu usuario; después te pediremos el código.",
+             "Añade un código de 6 dígitos."),
+            ("entra", "microsoft", "Cuenta de Microsoft", "Con el botón de arriba (Entra ID).", "Con Microsoft Entra ID.")))
+    note = "" if len(active) == 3 else '<p class="note">Un administrador de Sofibot puede activar las demás.</p>'
+    return f'<section class="ways"><h2>Formas de entrar</h2><ul>{rows}</ul>{note}</section>'
 
 
 def _blocked(keys: list[str], now: float) -> bool:
@@ -441,6 +479,9 @@ def callback(request: Request):
     request.session.clear()
     request.session["user"] = user
     keep_api_token(request, result)
+    from .primer_arranque import entra_signed_in
+
+    entra_signed_in(user["email"])  # the administrator chosen at the first start has made it
     log.info("Signed in: %s, roles %s", user["email"], ", ".join(access.roles_of(user["email"])) or "(none)")
     return RedirectResponse(next_path, 302)
 
@@ -469,11 +510,11 @@ def plain_http_from_network(request: Request) -> bool:
     return scheme != "https" and host not in LOCAL_HOSTS and not host.endswith(".localhost")
 
 
-LOGIN = """<form method="post" action="/auth/local" class="login">{warning}{microsoft}{error}
+LOGIN = """<form method="post" action="/auth/local" class="login" data-viz="{viz}">{warning}{microsoft}{error}
 <input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="next" value="{next}">
 <label>Usuario<input name="usuario" autocomplete="username" required autofocus></label>
 <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>
-<button>Entrar</button></form>"""
+<button>Entrar</button>{ways}</form>"""
 
 
 def pending_activation(request: Request) -> tuple[str, dict, str, str] | None:
@@ -567,7 +608,7 @@ async def activate(request: Request):
     return signed_in(request, accounts[name], name, address, next_path)
 
 
-ACTIVATE = """<form method="post" action="/auth/activar" class="login">{error}
+ACTIVATE = """<form method="post" action="/auth/activar" class="login" data-viz="totp">{error}
 <p>Es la primera vez que entras como <b>{user}</b>. Para activar tu cuenta:</p>
 <input type="hidden" name="csrf" value="{csrf}">
 <h2>1. Tu contraseña</h2><p class="note">La temporal deja de valer. {minimum} caracteres o más: guárdala en tu gestor de
@@ -620,7 +661,7 @@ autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}" maxlength="7" required></la
 <button>Activar y entrar</button> <a class="other" href="/auth/login">Cancelar</a></form>"""
 
 
-CODE = """<form method="post" action="/auth/codigo" class="login">{error}
+CODE = """<form method="post" action="/auth/codigo" class="login" data-viz="totp">{error}
 <p>Escribe el código de 6 dígitos que muestra la aplicación de autenticación para <b>{user}</b>.</p>
 <input type="hidden" name="csrf" value="{csrf}">
 <label>Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{{6,7}}"
@@ -639,17 +680,83 @@ def page(title: str, message: str, link: tuple[str, str] | None = None, status: 
     return HTMLResponse(PAGE.format(title=escape(title), message=escape(message), action=action), status)
 
 
-PAGE = """<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · Sofibot</title><style>
-body{{margin:0;background:#f4f7fb;color:#2C3968;font:16px/1.5 Roboto,Arial,sans-serif}}
-header{{background:#2C3968;color:#fff;padding:18px 24px;font-size:22px;font-weight:500}}
-main{{max-width:560px;margin:48px auto;padding:28px;background:#fff;border:1px solid #dfe5ee;border-top:4px solid #D16B1B;border-radius:14px}}
-h1{{margin:0 0 8px;font-size:21px}}a{{display:inline-block;margin-top:12px;padding:8px 14px;border-radius:8px;background:#2C3968;color:#fff;text-decoration:none;font-weight:500}}
-a:focus-visible,input:focus-visible,button:focus-visible{{outline:3px solid #D16B1B;outline-offset:2px}}
-.login label{{display:block;margin:10px 0;font-size:14px}}.login input{{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px 10px;font:inherit;border:1px solid #dfe5ee;border-radius:8px}}
-.login button{{margin-top:8px;padding:9px 16px;border:0;border-radius:8px;background:#2C3968;color:#fff;font:inherit;font-weight:500;cursor:pointer}}
-.login button.sec{{background:#fff;color:#2C3968;border:1px solid #2C3968;padding:6px 12px}}
-.login .ms{{display:block;text-align:center;margin:0}}.or{{text-align:center;color:#566173;font-size:14px;margin:16px 0 4px}}
-.error{{color:#b3261e;font-weight:500}}.note{{color:#566173;font-size:14px}}
-.login h2{{font-size:17px;margin:18px 0 4px}}.qr{{display:inline-block;background:#fff;padding:10px;border:1px solid #dfe5ee;border-radius:8px}}.login .other{{background:none;color:#2C3968;margin-left:8px}}
-</style></head><body><header>Sofibot · Informes</header><main><h1>{title}</h1><p>{message}</p>{action}</main></body></html>"""
+AUTH_CSS = visual.PALETTE + """
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.6 Roboto,"Segoe UI",Arial,sans-serif;background:#fff;
+display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-template-rows:auto 1fr}
+header{grid-column:1/3;display:flex;align-items:center;gap:10px;min-height:60px;padding:0 clamp(16px,3vw,48px);font-size:18px;font-weight:700;color:#fff;background:var(--title)}
+header::before{content:"";width:24px;height:24px;background:""" + visual.BRAND + """ center/contain no-repeat}
+header span{color:#c3cbe0;font-weight:400}
+aside{grid-area:2/1;background:#edf3f9;border-right:1px solid var(--line)}
+aside canvas{position:sticky;top:0;display:block;width:100%;height:calc(100vh - 60px)}
+main{grid-area:2/2;align-self:center;width:100%;max-width:640px;margin:0 auto;padding:40px 36px}
+main:has(.welcome){max-width:760px}
+h1{margin:0 0 10px;font-size:30px;line-height:1.2;font-weight:700;letter-spacing:-.015em;color:var(--title)}
+a{display:inline-block;margin-top:12px;padding:10px 20px;border-radius:6px;background:var(--blue);color:#fff;text-decoration:none;font-weight:500}
+a:hover{background:#1f2a52}
+a:focus-visible,input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+code{background:#e9edf4;border-radius:4px;padding:1px 6px;font-size:90%}
+.login label{display:block;margin:12px 0;font-size:14px}
+.login input{display:block;width:100%;margin-top:6px;padding:10px 12px;font:inherit;color:var(--text);background:#fff;border:1px solid var(--line2);border-radius:6px}
+.login button{margin-top:10px;padding:11px 22px;border:1px solid var(--blue);border-radius:6px;background:var(--blue);color:#fff;font:inherit;font-weight:500;cursor:pointer}
+.login button:hover{background:#1f2a52}
+.login button.sec{background:#fff;color:var(--title);border-color:var(--line2);padding:7px 16px}.login button.sec:hover{background:var(--surface2)}
+.login .ms{display:block;text-align:center;margin:4px 0 0}
+.or{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:13px;margin:20px 0 4px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.error{color:var(--danger);font-weight:500}.note{color:var(--soft);font-size:14px}.ok{color:var(--good);font-weight:500}
+.login h2{font-size:16px;font-weight:600;color:var(--title);margin:24px 0 6px}
+.lead{font-size:17px;color:var(--soft);margin:0 0 24px}.lead b{color:var(--title)}
+.login.welcome h2{font-size:17px;margin:0 0 12px}
+.choices{display:grid;gap:10px;margin-bottom:12px}
+.icon{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:8px;color:var(--link);background:var(--tint)}
+.login a.choice{display:grid;grid-template-columns:44px 1fr auto;gap:0 16px;align-items:center;margin:0;padding:16px 18px;background:#fff;color:var(--text);border:1px solid var(--line2);border-radius:8px;font-weight:400;transition:border-color .15s,background .15s}
+.login a.choice:hover,.login a.choice.on{background:#f7fafd;border-color:var(--cyan)}
+.login a.choice .icon{grid-area:1/1/3/2}
+.login a.choice em{grid-area:1/3/3/4;font-style:normal;font-size:13px;color:var(--soft)}
+.login a.choice b{grid-area:1/2;color:var(--title);font-size:16px;line-height:1.4;font-weight:600}
+.login a.choice span{grid-area:2/2;color:var(--soft);font-size:14px;line-height:1.45}
+.ways{margin-top:28px;border-top:1px solid var(--line)}.login .ways ul{list-style:none;padding:0;margin:8px 0}
+.ways li{display:flex;align-items:center;gap:14px;padding:8px 0;font-size:14px}.ways .icon{width:36px;height:36px}.ways span{flex:1;color:var(--soft);line-height:1.4}.ways b{display:block;color:var(--title);font-weight:600}
+.ways em{flex:none;font-style:normal;font-size:12px;font-weight:500;padding:2px 8px;border-radius:4px;background:#e4f3ee;color:var(--good)}
+.ways .off em{background:#e9edf4;color:var(--soft)}.ways .off .icon{filter:grayscale(1);opacity:.6}.ways .off b{color:var(--soft)}
+.places{display:grid;grid-template-columns:auto 1fr;gap:12px}
+.places>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border-radius:6px;background:var(--surface2);font-size:14px;color:var(--soft)}
+.command{display:flex;align-items:center;gap:6px}
+.login button.copy{display:inline-flex;margin:0;padding:6px;background:#fff;color:var(--title);border-color:var(--line2)}.login button.copy:hover{background:#e3eaf4}
+.copy svg+svg,.copy.done svg{display:none}.copy.done svg+svg{display:block;color:var(--good)}
+.places b{font-weight:600}.places code{color:var(--text);background:#e1e7f0}
+.num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-right:10px;border-radius:50%;background:var(--tint);color:var(--link);font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.login details{margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:#fff}.login summary{cursor:pointer;font-size:14px;color:var(--title)}
+.login .back,.login .link,.login a.other,.login .other{display:inline;border:0;margin:0;padding:0;background:none;color:var(--link);font-size:14px}
+.login a.other,.login .other{margin-left:8px}
+.login fieldset{border:0;padding:0;margin:0}.login ul,.login ol{padding-left:20px}
+.qr{display:inline-block;background:#fff;padding:12px;border:1px solid var(--line);border-radius:8px}
+@media (max-width:900px){body{display:block}aside{border:0;border-bottom:1px solid var(--line)}aside canvas{position:static;height:210px}main{padding:26px 20px}}
+@media (max-width:560px){.places,.pair{grid-template-columns:1fr}.login a.choice{grid-template-columns:44px 1fr}.login a.choice em{grid-area:3/2;margin-top:4px}h1{font-size:26px}}
+"""
+
+# Buttons with data-copy: put that text on the clipboard. Without HTTPS browsers have no clipboard
+# API: the old copy command does it.
+COPY = """<script>document.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-copy]");
+  if (!button) return;
+  var text = button.dataset.copy, label = button.title;
+  function done() {
+    button.classList.add("done"); button.title = "Copiado"; button.setAttribute("aria-label", "Copiado");
+    setTimeout(function () { button.classList.remove("done"); button.title = label; button.setAttribute("aria-label", label); }, 2000);
+  }
+  function old() {
+    var area = document.createElement("textarea");
+    area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+    document.body.append(area); area.select();
+    if (document.execCommand("copy")) done();
+    area.remove(); button.focus();
+  }
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, old); else old();
+});</script>"""
+
+PAGE = ("""<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · Sofibot</title><style>"""
+        + AUTH_CSS.replace("{", "{{").replace("}", "}}") +
+        """</style></head><body><header>Sofibot <span>· Informes</span></header><aside>""" + visual.PARTICLES.replace("{", "{{").replace("}", "}}") + """</aside><main><h1>{title}</h1><p>{message}</p>{action}</main>""" + COPY.replace("{", "{{").replace("}", "}}") + """</body></html>""")

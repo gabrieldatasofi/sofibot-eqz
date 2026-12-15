@@ -133,6 +133,7 @@ def test_cli_publish_and_reject(contract, capsys):
 def api(contract, monkeypatch):
     for name in ("SOFIBOT_AUTH", "SOFIBOT_VIEWER_PASSWORD"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SOFIBOT_AUTH", "none")  # open portal (without SOFIBOT_AUTH it is local)
     monkeypatch.setenv("SOFIBOT_API_TOKEN", API_TOKEN)
     monkeypatch.setenv("SOFIBOT_ADMIN_TOKEN", ADMIN_TOKEN)
     from sofibot_eqz.server import app
@@ -156,6 +157,7 @@ def test_api_needs_its_own_token(api, monkeypatch):
 
 def test_api_ignores_the_portal_sign_in(api, monkeypatch):
     monkeypatch.setenv("SOFIBOT_VIEWER_PASSWORD", "clave")
+    monkeypatch.delenv("SOFIBOT_AUTH")  # empty: basic, since there is a shared password
     assert api.get("/api/reports").status_code == 401
     assert api.get("/api/code/schema", headers=bearer(API_TOKEN)).status_code == 200
 

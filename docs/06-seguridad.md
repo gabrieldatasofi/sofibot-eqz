@@ -26,10 +26,22 @@ Además, Sofibot:
 - La contraseña del login solo está en `.env`, en el servidor de Sofibot. Permisos
   `chmod 600 .env`. No se guarda en git ni en la imagen Docker (`.dockerignore` la excluye).
   Si un administrador la escribe en Administración → Conexión a SQL Server, queda en
-  `ajustes/sqlserver.json` (permisos 600, fuera de git, montada solo en el portal: el servicio de
-  consultas no la ve). La página nunca la vuelve a mostrar y el registro de administración solo
-  guarda qué campos cambiaron. Se protege como `.env`; quien prefiera tenerla fuera de la carpeta
+  `ajustes/sqlserver.json`, **cifrada** (permisos 600, fuera de git, montada solo en el portal: el
+  servicio de consultas no la ve). La página nunca la vuelve a mostrar y el registro de administración solo
+  guarda qué campos cambiaron. Quien prefiera tenerla fuera de la carpeta
   la deja en `/etc/sofibot/secretos.env` y no la escribe en el portal.
+- El secreto de cliente de Entra ID sigue la misma regla: en `.env` o, escrito en Administración →
+  Microsoft Entra ID, **cifrado** en `ajustes/portal.json` (permisos 600, fuera de git, solo el portal). Nunca
+  se vuelve a mostrar y el registro de administración solo guarda qué campos cambiaron.
+- **Cómo se cifran** (`sealed.py`): con Fernet (AES-128 y HMAC-SHA256) y una clave propia de cada
+  instalación, que el portal genera en `acceso/.clave-ajustes` (permisos 600, fuera de git). Lo que
+  guardó sin cifrar una versión anterior se cifra solo al arrancar; las copias de seguridad antiguas
+  de `ajustes/` siguen teniendo la contraseña legible: borradlas o cambiad la contraseña.
+  - Protege si alguien obtiene solo `ajustes/` (una copia, un envío por error). **No** protege de
+    quien pueda leer también `acceso/` en el servidor: el portal necesita la clave para conectarse.
+    Por eso el login debe seguir siendo de solo lectura sobre Gold.
+  - Guardad las copias de `ajustes/` y de `acceso/` en sitios distintos. Si se pierde la clave, no
+    se recupera nada: se vuelven a escribir la contraseña y el secreto en Administración.
 - `SOFIBOT_ADMIN_TOKEN` y `SOFIBOT_VIEWER_PASSWORD` se generan aleatoriamente y se rotan
   si alguien que los conocía deja de necesitarlos.
 - `ENTRA_CLIENT_SECRET` (inicio de sesión con Entra ID) solo está en `.env`, caduca y se
@@ -68,24 +80,24 @@ entran con usuario y contraseña, **sin la MFA ni el acceso condicional de Entra
 acceso de emergencia que no depende de Microsoft, y por eso mismo hay que cuidarlas:
 
 - pocas: normalmente una, `sofibot.admin`, y solo con los roles que necesite. Las de **acceso
-  total** (todos los roles y `*`, como `supersofi` o una cuenta creada sin `--roles`) ven todas
-  las tablas Gold del cliente sin depender de Permisos por tabla; en Administración llevan la
+  total** (todos los roles y `*`, como la creada en el primer arranque o sin `--roles`) ven todas
+  las tablas Gold del cliente sin depender de Lectura de tablas; en Administración llevan la
   etiqueta *acceso total* ([09 · Cuentas de acceso total](09-inicio-sesion-entra.md#cuentas-de-acceso-total));
 - mejor con TOTP (`sofibot local-account add sofibot.admin --totp --generate`): además de la
   contraseña piden el código de una aplicación de autenticación del móvil, así que una
   contraseña filtrada no basta. Con `SOFIBOT_LOCAL_ACCOUNTS=totp` solo entran estas. Su secreto
   está en `acceso/cuentas-totp.json`, que nunca va en git ni en el paquete y se protege como
-  `.env`. Con `SOFIBOT_LOCAL_ACCOUNTS_WEB=1`, cualquier administrador de Sofibot puede crear
-  estas cuentas desde el portal: activadlo solo si confiáis en todos los administradores
-  (queda en *Cambios de administración*). El administrador solo ve una contraseña temporal,
+  `.env`. Cualquier administrador de Sofibot puede crear estas cuentas desde el portal
+  (queda en *Cambios de administración*): si no confiáis en todos los administradores,
+  desactivadlo con `SOFIBOT_LOCAL_ACCOUNTS_WEB=0`. El administrador solo ve una contraseña temporal,
   que caduca a los 7 días; el QR lo ve únicamente la persona al activar su cuenta. Quien
   intercepte la contraseña temporal antes podría activarla: dadla por un canal distinto del
   usuario y comprobad en la lista que la cuenta queda *activada*;
 - contraseña aleatoria (`--generate`), guardada en el gestor de contraseñas de la empresa y
   conocida por pocas personas; cambiarla (`sofibot local-account passwd`) cuando alguien que
-  la conocía deja de necesitarla. La cuenta de pruebas `supersofi` viene creada en el
-  repositorio y en el paquete de instalación (acordado con EQZ): antes de trabajar con datos
-  en producción de forma estable, cambiad su contraseña en el servidor o borradla;
+  la conocía deja de necesitarla. Ni el repositorio ni el paquete de instalación traen cuentas
+  creadas. Las instalaciones anteriores pueden conservar la cuenta de pruebas `supersofi`:
+  cambiad su contraseña en el servidor o borradla;
 - Sofibot solo guarda el *hash* de la contraseña (scrypt), cada código TOTP sirve una sola vez,
   bloquea temporalmente tras 5 fallos (contraseñas o códigos) en 15 minutos y
   registra en el log cada entrada, cada fallo y cada token emitido;
