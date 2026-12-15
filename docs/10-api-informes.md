@@ -125,8 +125,15 @@ Sofibot con la otra, en el navegador que abre la IA, y se vuelve a conectar.
 
 El portal sirve las herramientas MCP en **`<dirección del portal>/mcp`** (por ejemplo
 `http://localhost:8080/mcp`). No hay nada que instalar en el equipo de cada persona ni tokens
-que copiar. La página **Conectar tu IA** es para quien usa Sofibot desde el navegador; quien tiene
-el código del proyecto abre su IA en esa carpeta, donde la conexión ya está configurada:
+que copiar. La página **Conectar tu IA** pregunta primero quién eres y separa los pasos:
+
+| Quién | Qué hace |
+|---|---|
+| Quien crea informes con su IA | Abre su caso: Claude de la empresa, Claude personal, Claude con descarga o la aplicación de Codex |
+| Quien administra Claude en la empresa | Añade Sofibot a Claude una vez para todos (solo si el portal tiene dirección `https://`) |
+| Desarrollador | Abre su IA en la carpeta del proyecto, donde la conexión ya está configurada, o usa la terminal |
+
+En detalle:
 
 1. Se añade la dirección a la IA:
    - **Claude Code**: `claude mcp add --transport http --scope user sofibot-informes http://localhost:8080/mcp`
@@ -140,8 +147,8 @@ el código del proyecto abre su IA en esa carpeta, donde la conexión ya está c
      tipo *Streamable HTTP* con esa dirección, reiniciar y pulsar *Authenticate*;
    - **Claude Desktop y claude.ai**, según desde dónde se abra el portal (la página **Conectar tu IA**
      lo explica así):
-     - **solo desde la red de la empresa o con VPN: extensión de Sofibot** (solo Claude Desktop). En **Conectar tu IA**, *Descargar la extensión para
-       Claude Desktop* (`sofibot-informes.mcpb`), doble clic e *Instalar*. Si Windows pregunta con qué
+     - **solo desde la red de la empresa o con VPN, o si la organización no deja añadir conectores:
+       extensión de Sofibot** (solo Claude Desktop). En **Conectar tu IA**, *Descargar la extensión* (`sofibot-informes.mcpb`), doble clic e *Instalar*. Si Windows pregunta con qué
        abrirlo, se arrastra a la ventana de Claude Desktop o se instala en *Configuración →
        Extensiones → Configuración avanzada → Instalar extensión…*. Es `sofibot-mcp.exe` en
        modo `portal` (`mcp-server/sofibot_portal_mcp.py`): corre en el equipo de la persona, así que
@@ -149,9 +156,14 @@ el código del proyecto abre su IA en esa carpeta, donde la conexión ya está c
        a `/mcp`. Guarda su acceso en `%USERPROFILE%\.sofibot\` (nunca contraseñas ni datos) y lo
        renueva solo. El portal genera el fichero con su propia dirección; necesita
        `mcp-server/dist/sofibot-mcp.exe` en la imagen (`mcp-server/build-exe.ps1`);
-     - **desde internet, por HTTPS: Conectores de Claude**, sin descargar nada: *Configuración →
-       Conectores → Añadir conector personalizado*, con la dirección `https://<portal>/mcp`.
-       Anthropic se conecta desde sus servidores, por eso el portal tiene que estar en internet. Con un plan de empresa, un administrador lo añade una vez para todos.
+     - **desde internet, por HTTPS: Conectores de Claude**, sin descargar nada. Se añade una vez, con la
+       dirección `https://<portal>/mcp`: en un plan Team o Enterprise, el propietario de la organización en
+       [Configuración de la organización → Conectores](https://claude.ai/admin-settings/connectors)
+       (*Añadir → Personalizado → Web*); con un Claude personal, cada uno en
+       [sus conectores](https://claude.ai/customize/connectors). Después, cada persona solo lo busca en
+       [sus conectores](https://claude.ai/customize/connectors/yours), pulsa *Conectar* y autoriza con su
+       cuenta. No hay que activar *Auto-connect*: cada uno entra con la suya.
+       Anthropic se conecta desde sus servidores, por eso el portal tiene que estar en internet.
 
    El conector anterior (`sofibot-mcp.exe informes|consultas`, abajo) sigue funcionando a la vez: quien ya lo
    tiene no cambia nada, y es el que permite consultar datos.

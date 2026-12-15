@@ -495,10 +495,12 @@ def test_connect_page_gives_a_local_account_its_token(local_portal, monkeypatch)
     local_sign_in(local_portal)
     page = local_portal.get("/conectar").text
     assert "Generar token personal" in page and "Descargar el conector" not in page
-    # One section per AI with numbered steps; the direct connection and the installed connector coexist.
-    assert 'href="#claude-code"' in page and 'id="codex"' in page and 'id="claude-desktop"' in page
-    assert "Cómo se conecta cada una" in page and "Trust workspace" in page
-    assert page.index("Esta página es para ti") < page.index("con el código del proyecto") < page.index("¿Qué IA usas?")
+    # First who is reading, then one section for each: the terminal is only in the developer's.
+    assert 'href="#usuario"' in page and 'href="#desarrollador"' in page
+    user, developer = page.split('<section id="desarrollador">')
+    assert 'id="claude-desktop"' in user and 'id="codex"' in user and "claude mcp" not in user and "codex mcp" not in user
+    assert 'id="claude-code"' in developer and "Trust workspace" in developer and "Tengo el código del proyecto" in developer
+    assert page.count("Generar token personal") == 1
     assert "claude mcp add --transport http --scope user sofibot-informes http" in page and "/mcp</code>" in page
     assert local_portal.post("/conectar/token", data={"csrf": "otro"}).status_code == 303
     response = local_portal.post("/conectar/token", data={"csrf": csrf(page)})

@@ -106,11 +106,10 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     (folders / "mcp" / "dist").mkdir(parents=True)
     (folders / "mcp" / "dist" / "sofibot-mcp.exe").write_bytes(b"MZ fake")
     page = client.get("/conectar").text
-    assert page.count('href="/descargas/sofibot-informes.mcpb"') == 2 and "no está publicado en internet" in page
+    assert page.count('href="/descargas/sofibot-informes.mcpb"') == 1 and "no está publicado en internet" in page
     assert page.count('id="no-se-abre"') == 1 and "Arrastra" in page  # Windows without a program for .mcpb
-    assert page.index("Conectar Claude Desktop") < page.index("¿Qué IA usas?")  # the one button, first
     assert "Añadir conector personalizado" not in page  # localhost: Anthropic's servers cannot reach it
-    assert "el conector anterior de Sofibot" in page
+    assert "Conector anterior de Sofibot" in page and 'id="administrador"' not in page
     bundle = zipfile.ZipFile(io.BytesIO(client.get("/descargas/sofibot-informes.mcpb").content))
     manifest = json.loads(bundle.read("manifest.json"))
     assert bundle.read("server/sofibot-mcp.exe") == b"MZ fake"
@@ -119,7 +118,12 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     assert manifest["compatibility"]["platforms"] == ["win32"]
     public = client.get("/conectar", headers={"host": "informes.empresa.test", "x-forwarded-proto": "https"}).text
     assert "Añadir conector personalizado" in public and "https://informes.empresa.test/mcp" in public
+    # In a company each person only presses Conectar; the owner of its Claude adds the address once, in another section.
+    company = public[public.index('id="claude-desktop"'):public.index('id="claude-personal"')]
+    assert "Abrir mis conectores de Claude" in company and "/mcp" not in company and 'href="#administrador"' in company
+    admin = public[public.index('<section id="administrador">'):public.index('<section id="desarrollador">')]
+    assert "https://informes.empresa.test/mcp" in admin and "Auto-connect" in admin
     # With an https address nothing is downloaded; the extension is only for a portal inside the company's network.
-    assert public.index("No se descarga nada") < public.index("Solo desde la red de la empresa o con VPN")
-    assert public.index("Solo desde la red de la empresa") < public.index('href="/descargas/sofibot-informes.mcpb"')
+    assert public.index("No se descarga nada") < public.index("solo se abre en la red de la empresa o con VPN")
+    assert public.index("solo se abre en la red de la empresa") < public.index('href="/descargas/sofibot-informes.mcpb"')
     assert public.count('id="claude-desktop"') == 1 and "Streamable HTTP" in public
