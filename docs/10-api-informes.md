@@ -136,8 +136,11 @@ el código del proyecto abre su IA en esa carpeta, donde la conexión ya está c
      carpeta (Claude Code no acepta la aprobación de un repositorio en el que aún no se confía);
    - **Codex**: `codex mcp add sofibot-informes --url http://localhost:8080/mcp` y
      `codex mcp login sofibot-informes`;
-   - **Claude Desktop**, dos opciones:
-     - **extensión de Sofibot** (recomendada): en **Conectar tu IA**, *Descargar la extensión para
+     También sin terminal, en la aplicación de Codex: *Configuración → Servidores MCP*, añadir uno de
+     tipo *Streamable HTTP* con esa dirección, reiniciar y pulsar *Authenticate*;
+   - **Claude Desktop y claude.ai**, según desde dónde se abra el portal (la página **Conectar tu IA**
+     lo explica así):
+     - **solo desde la red de la empresa o con VPN: extensión de Sofibot** (solo Claude Desktop). En **Conectar tu IA**, *Descargar la extensión para
        Claude Desktop* (`sofibot-informes.mcpb`), doble clic e *Instalar*. Si Windows pregunta con qué
        abrirlo, se arrastra a la ventana de Claude Desktop o se instala en *Configuración →
        Extensiones → Configuración avanzada → Instalar extensión…*. Es `sofibot-mcp.exe` en
@@ -146,10 +149,9 @@ el código del proyecto abre su IA en esa carpeta, donde la conexión ya está c
        a `/mcp`. Guarda su acceso en `%USERPROFILE%\.sofibot\` (nunca contraseñas ni datos) y lo
        renueva solo. El portal genera el fichero con su propia dirección; necesita
        `mcp-server/dist/sofibot-mcp.exe` en la imagen (`mcp-server/build-exe.ps1`);
-     - **conector de la propia aplicación** (Claude Desktop y claude.ai, *Configuración →
-       Conectores → Añadir conector personalizado*, con la dirección `https://<portal>/mcp`): solo
-       si el portal está publicado en internet por HTTPS, porque Anthropic se conecta desde sus
-       servidores. Con un plan de empresa, un administrador lo añade una vez para todos.
+     - **desde internet, por HTTPS: Conectores de Claude**, sin descargar nada: *Configuración →
+       Conectores → Añadir conector personalizado*, con la dirección `https://<portal>/mcp`.
+       Anthropic se conecta desde sus servidores, por eso el portal tiene que estar en internet. Con un plan de empresa, un administrador lo añade una vez para todos.
 
    El conector anterior (`sofibot-mcp.exe informes|consultas`, abajo) sigue funcionando a la vez: quien ya lo
    tiene no cambia nada, y es el que permite consultar datos.
@@ -165,8 +167,10 @@ Cómo funciona (especificación de autorización de MCP, OAuth 2.1):
   direcciones se construyen con la que usó la IA, así que funciona con cualquier nombre o puerto,
   también detrás del proxy HTTPS.
 - La IA se registra sola (`/oauth/register`), pero **solo con direcciones de vuelta en el mismo
-  equipo** (`http://localhost`, `127.0.0.1`): un enlace no puede mandar la autorización de una
-  persona a otro servidor. Para añadir otra, `SOFIBOT_MCP_REDIRECT_URIS` (separadas por comas).
+  equipo** (`http://localhost`, `127.0.0.1`) **o la dirección oficial de los Conectores de Claude**
+  (`https://claude.ai/api/mcp/auth_callback`): un enlace no puede mandar la autorización de una
+  persona a otro servidor. Con los Conectores siempre hay que pulsar **Autorizar**, también con
+  `SOFIBOT_MCP_AUTO_AUTHORIZE=1`. Para añadir otra, `SOFIBOT_MCP_REDIRECT_URIS` (separadas por comas).
   Los clientes registrados se guardan en `ajustes/clientes-mcp.json`.
 - `/oauth/authorize` exige PKCE (S256) y lleva a `/oauth/autorizar`, una página del portal con
   el inicio de sesión normal, donde la persona autoriza o cancela. Con

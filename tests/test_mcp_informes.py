@@ -94,6 +94,9 @@ def test_without_a_token_the_client_learns_where_to_sign_in(client):
 def test_only_clients_on_this_computer_can_register(client):
     assert register(client).status_code == 201
     assert register(client, "http://localhost:5555/cb").status_code == 201
+    assert register(client, "https://claude.ai/api/mcp/auth_callback").status_code == 201  # Claude's Connectors
+    for other in ("https://claude.ai/otra", "https://claude.ai.example/api/mcp/auth_callback"):
+        assert register(client, other).status_code == 400
     refused = register(client, "https://otro-servidor.example/cb")
     assert refused.status_code == 400 and refused.json()["error"] == "invalid_redirect_uri"
 
@@ -211,3 +214,26 @@ def test_auto_authorize_skips_the_page_only_when_turned_on(client, monkeypatch):
     target = urlparse(back.headers["location"])
     assert f"{target.scheme}://{target.netloc}{target.path}" == REDIRECT
     assert parse_qs(target.query)["state"] == ["estado-2"] and parse_qs(target.query)["code"]
+
+
+def test_claude_connectors_always_ask_the_person(client, monkeypatch):
+    """The authorization goes to claude.ai, not to this computer: never automatic, and the page says so."""
+    from sofibot_eqz import mcp_informes
+
+    monkeypatch.setenv("SOFIBOT_MCP_AUTO_AUTHORIZE", "1")
+    client_id = register(client, mcp_informes.CLAUDE_CALLBACK).json()["client_id"]
+    local_sign_in(client)
+    verifier, challenge = pkce()
+    consent = client.get("/oauth/authorize", params={
+        "response_type": "code", "client_id": client_id, "redirect_uri": mcp_informes.CLAUDE_CALLBACK,
+        "code_challenge": challenge, "code_challenge_method": "S256", "state": "s", "scope": "informes"}).headers["location"]
+    page = client.get(consent)
+    assert page.status_code == 200 and "claude.ai, en internet" in page.text
+    key = parse_qs(urlparse(consent).query)["solicitud"][0]
+    back = client.post("/oauth/autorizar", data={"csrf": csrf(page.text), "solicitud": key, "decision": "autorizar"})
+    assert back.headers["location"].startswith(mcp_informes.CLAUDE_CALLBACK + "?")
+    code = parse_qs(urlparse(back.headers["location"]).query)["code"][0]
+    tokens = client.post("/oauth/token", data={
+        "grant_type": "authorization_code", "code": code, "redirect_uri": mcp_informes.CLAUDE_CALLBACK,
+        "client_id": client_id, "code_verifier": verifier})
+    assert tokens.status_code == 200 and tokens.json()["refresh_token"]

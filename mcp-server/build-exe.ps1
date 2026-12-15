@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
   Construye mcp-server\dist\sofibot-mcp.exe: los dos conectores MCP de Sofibot y su
   instalador en un solo programa de Windows, para que los usuarios no instalen Python.
 

@@ -11,8 +11,8 @@ Authorization follows the MCP specification (OAuth 2.1, with the MCP SDK's handl
 - /.well-known/oauth-protected-resource[/mcp] and /.well-known/oauth-authorization-server are
   built from the address the client used, so the portal works under any name or port;
 - clients register themselves (/oauth/register), but only with redirect addresses on the same
-  computer (http://localhost, 127.0.0.1, [::1]) or listed in SOFIBOT_MCP_REDIRECT_URIS: a link
-  cannot send a person's authorization code to someone else's server;
+  computer (http://localhost, 127.0.0.1, [::1]), Claude's own address (CLAUDE_CALLBACK, for its
+  Connectors) or listed in SOFIBOT_MCP_REDIRECT_URIS: a link cannot send a person's authorization code to someone else's server;
 - /oauth/authorize (PKCE S256 required) sends the person to /oauth/autorizar, a portal page behind
   the normal sign-in, which shows who asks for what; /oauth/token gives the tokens;
 - access (1 hour) and refresh (SOFIBOT_LOCAL_TOKEN_DAYS) tokens are signed by Sofibot
@@ -63,6 +63,8 @@ AUDIENCE = {"access": "sofibot-mcp", "refresh": "sofibot-mcp-refresh"}
 REQUEST_SECONDS, CODE_SECONDS = 10 * 60, 5 * 60
 MAX_CLIENTS, MAX_PENDING = 500, 1000
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
+# Claude's Connectors (claude.ai and Claude Desktop) receive every authorization at this one address.
+CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback"
 HOST = re.compile(r"[A-Za-z0-9.\-]+(:\d{1,5})?|\[[0-9A-Fa-f:.]+\](:\d{1,5})?")
 
 INSTRUCTIONS = (
@@ -153,12 +155,14 @@ class SofibotRefresh(RefreshToken):
 
 # --- OAuth provider (MCP SDK protocol) -----------------------------------------------------
 
-def _allowed_redirect(uri: str) -> bool:
-    extra = [u.strip() for u in os.environ.get("SOFIBOT_MCP_REDIRECT_URIS", "").split(",") if u.strip()]
-    if uri in extra:
-        return True
+def _this_computer(uri: str) -> bool:
     parsed = urlparse(uri)
     return parsed.scheme == "http" and (parsed.hostname or "") in LOOPBACK
+
+
+def _allowed_redirect(uri: str) -> bool:
+    extra = [u.strip() for u in os.environ.get("SOFIBOT_MCP_REDIRECT_URIS", "").split(",") if u.strip()]
+    return uri == CLAUDE_CALLBACK or uri in extra or _this_computer(uri)
 
 
 class Provider:
@@ -199,7 +203,8 @@ class Provider:
         uris = [str(uri) for uri in client_info.redirect_uris or []]
         if not uris or not all(_allowed_redirect(uri) for uri in uris):
             raise RegistrationError("invalid_redirect_uri",
-                                    "Sofibot only sends authorizations to this computer (http://localhost or 127.0.0.1)")
+                                    "Sofibot only sends authorizations to this computer (http://localhost or 127.0.0.1) "
+                                    "or to Claude's connectors")
         with self.lock:
             clients = self._loaded()
             clients[client_info.client_id] = client_info.model_dump(mode="json", exclude_none=True)
@@ -564,20 +569,23 @@ def consent(request: Request, solicitud: str = ""):
     if who is None or ROLE_AUTHOR not in who.roles:
         return _page(request, "Sin permiso para crear informes", ui.notice(
             f"Tu usuario no tiene el rol {ROLE_AUTHOR}: pide a un administrador de Sofibot que te lo dé."), 403)
-    if auto_authorize():
+    back = str(found["params"].redirect_uri)
+    if auto_authorize() and _this_computer(back):  # outside this computer the person always decides
         target = provider.grant(solicitud, _claims(request, who))
         if target is not None:
             log.info("MCP authorized automatically (SOFIBOT_MCP_AUTO_AUTHORIZE): %s, client %s",
                      who.email, found["client_name"] or "-")
             return RedirectResponse(target, 303)
-    target = urlparse(str(found["params"].redirect_uri))
+    target = urlparse(back)
+    place = (f"este equipo ({target.hostname or ''}:{target.port or ''})" if _this_computer(back)
+             else f"{target.hostname or ''}, en internet. Autoriza solo si acabas de pulsar Conectar en tu IA")
     name = found["client_name"] or "Un asistente de IA"
     token = escape(_csrf(request))
     body = f"""<p><b>{escape(name)}</b> quiere usar <b>Sofibot informes</b> con tu cuenta
 <b>{escape(who.name or who.email)}</b>{' (cuenta local)' if who.via == "local" else ''}.</p>
 <ul><li>Ver la estructura de tus tablas Gold (columnas, tipos y descripciones): <b>nunca datos</b>.</li>
 <li>Ver los informes publicados y crear, escribir y enviar a revisión borradores de informes.</li></ul>
-<p class="meta">La autorización vuelve a este equipo ({escape(target.hostname or "")}:{escape(str(target.port or ""))}).
+<p class="meta">La autorización vuelve a {escape(place)}.
 Dura mientras uses el conector; deja de valer si cambias tu contraseña o te quitan el rol.</p>
 <form method="post" action="/oauth/autorizar" class="actions"><input type="hidden" name="csrf" value="{token}">
 <input type="hidden" name="solicitud" value="{escape(solicitud)}">

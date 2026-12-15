@@ -567,7 +567,8 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
         public = url.startswith("https://") and not any(host in url for host in ("//localhost", "//127.0.0.1"))
         how = {"Claude Code": "En la terminal o en VS Code. No se instala nada.",
                "Codex": "El asistente de OpenAI. No se instala nada.",
-               "Claude Desktop": "La aplicación de escritorio. Se instala con doble clic." if exe else "La aplicación de escritorio."}
+               "Claude Desktop": "La aplicación de escritorio o claude.ai. No se instala nada." if public
+               else "La aplicación de escritorio. Se instala con doble clic." if exe else "La aplicación de escritorio."}
         anchors = {"Claude Code": "claude-code", "Codex": "codex", "Claude Desktop": "claude-desktop"}
         cards = "".join(
             f'<article class="card">{ui.icon(AI_ICONS[name])}<h3>{escape(name)}</h3><p>{escape(how[name])}</p><div class="actions">'
@@ -576,8 +577,8 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
             for name, link, _ in AIS)
         desktop_ways = []
         if exe:
-            desktop_ways.append(f"""<h3>Opción A · Extensión de Sofibot (recomendada)</h3>
-<p>Funciona aunque Sofibot solo se pueda abrir desde la red de la empresa.</p>
+            desktop_ways.append(f"""<h3>Extensión de Sofibot</h3>
+<p>Este Sofibot no está publicado en internet: Claude necesita este pequeño programa para llegar a él desde tu equipo.</p>
 <ol class="guide"><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Conectar Claude Desktop</a>
 (descarga la extensión de Sofibot, con la dirección de esta instalación)</li>
 <li>Haz <b>doble clic</b> en el fichero descargado (<code>sofibot-informes.mcpb</code>). Claude Desktop se abre y
@@ -587,30 +588,25 @@ Ya está: no tendrás que repetirlo.</li></ol>
 <p class="meta">Si las herramientas de Sofibot no aparecen en Claude después de autorizar, cierra Claude Desktop
 y vuelve a abrirlo. La extensión guarda su acceso en <code>%USERPROFILE%\\.sofibot\\</code>, solo en este
 equipo: nunca contraseñas ni datos.</p>""")
-        if public:
-            desktop_ways.append(f"""<h3>Opción {"B" if exe else "A"} · Conector desde la propia aplicación</h3>
-<p>Solo si Sofibot está publicado en internet: Claude Desktop y claude.ai se conectan desde los servidores de
-Anthropic, no desde tu equipo.</p>
-<ol class="guide"><li>En Claude, abre <b>Configuración → Conectores</b> y pulsa <b>Añadir conector personalizado</b>.</li>
-<li>Nombre: <code>Sofibot informes</code>. URL: <code>{escape(url)}</code>. Pulsa <b>Añadir</b> y después <b>Conectar</b>.</li>
-<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
-<p class="meta">Con un plan de empresa de Claude, un administrador puede añadir el conector una vez para todos.</p>""")
         older = f"""<details><summary><b>{"Otra forma: " if desktop_ways else ""}el conector anterior de Sofibot{
             " (también para consultar datos)" if queries else ""}</b></summary>{installed}</details>"""
         desktop = "".join(desktop_ways) + older if desktop_ways else installed
         both = ("<b>Claude Code y Codex</b> se conectan directamente a la dirección de Sofibot. <b>Claude Desktop</b>"
-                + (", con la extensión de Sofibot" if exe else "") + (", o como conector de la propia aplicación si "
-                   "Sofibot está publicado en internet" if public else "")
+                + (", desde sus Conectores" if public else "")
+                + ((", o" if public else ",") + " con la extensión de Sofibot si solo se abre desde la red de la empresa" if exe else "")
                 + (", o con el conector anterior de Sofibot" if not exe and not public else "") + ". "
                 "En todos los casos, la primera vez entras en Sofibot y pulsas <b>Autorizar</b>, y tu IA trabaja con "
                 "tus mismos permisos. El conector anterior de Sofibot sigue funcionando mientras tanto"
                 + (" y es el que permite consultar datos" if queries else "") + ": quien ya lo tiene no tiene que "
                 "cambiar nada.")
         steps = (direct_section(request, who)
-                 + ui.fold("Claude Desktop", desktop, name="desktop", id="claude-desktop")
+                 + (ui.fold("Claude Desktop con el conector anterior de Sofibot", installed, name="desktop") if public
+                    else ui.fold("Claude Desktop", desktop, name="desktop", id="claude-desktop"))
                  + ui.fold("Cómo se conecta cada una", f"<p>{both}</p>"))
         quick = ""
-        if exe:
+        if public:
+            quick = claude_ways(url, exe, mcp_informes.auto_authorize())
+        elif exe:
             last = ("Se abre Sofibot y queda conectado (si te lo pide, entra con tu cuenta)."
                     if mcp_informes.auto_authorize() else "Se abre Sofibot: entra si te lo pide y pulsa <b>Autorizar</b>.")
             quick = f"""<div class="panel"><h2>¿Usas Claude Desktop? Conéctalo con un botón</h2>
@@ -641,6 +637,30 @@ Anthropic, no desde tu equipo.</p>
 <p class="meta">{"Al consultar datos, los resultados llegan al proveedor de tu IA: ú" if queries else "Ú"}sala solo con la cuenta
 de IA que autorice la empresa.</p>"""
     return ui.page(request, "Conectar tu IA", body, active="conectar")
+
+
+def claude_ways(url: str, exe: bool, automatic: bool) -> str:
+    """Claude when the portal has an https address: its own Connectors, with nothing to install, or the
+    extension if that address only opens inside the company's network (the portal cannot tell which)."""
+    download = f"""<p>Claude no puede llegar a Sofibot desde internet: lo hace este pequeño programa, desde tu equipo.</p>
+<ol class="guide"><li><a class="button" href="/descargas/sofibot-informes.mcpb">Descargar la extensión</a></li>
+<li>Abre el fichero descargado y pulsa <b>Instalar</b> en Claude Desktop.</li>
+<li>Se abre Sofibot: entra con tu cuenta{"" if automatic else " y pulsa <b>Autorizar</b>"}.</li></ol>{NOT_OPENING}""" if exe else """
+<p>Claude no puede llegar a Sofibot desde internet y hace falta un pequeño programa que esta instalación todavía no
+incluye. Pídeselo a quien administra Sofibot, o usa Claude Code o Codex, que sí funcionan.</p>"""
+    return f"""<div id="claude-desktop"><h2>¿Usas Claude? Elige según desde dónde se abre Sofibot</h2>
+<p class="meta">¿No lo sabes? Abre esta página en el móvil <b>sin el wifi de la empresa ni VPN</b>: si se abre, está en internet.</p>
+<div class="split even"><section class="panel">{ui.icon("spark")}<h3>Se abre desde internet</h3>
+<p><b>Lo normal. No se descarga nada.</b> Vale para Claude Desktop y para claude.ai.</p>
+<ol class="guide"><li>En Claude, abre <b>Configuración → Conectores</b> y pulsa <b>Añadir conector personalizado</b>.</li>
+<li>Nombre: <code>Sofibot informes</code><br>URL: <code>{escape(url)}</code></li>
+<li>Pulsa <b>Añadir</b> y después <b>Conectar</b>.</li>
+<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
+<p class="meta">Con un plan de empresa de Claude, puede que un administrador tenga que añadirlo una vez para todos.</p></section>
+<section class="panel">{ui.icon("desktop")}<h3>Solo desde la red de la empresa o con VPN</h3>
+<p><b>Hace falta una descarga.</b> Solo para Claude Desktop en Windows.</p>
+{download}</section></div></div>
+"""
 
 
 # Windows may have no program for .mcpb files even with Claude Desktop installed: then it offers Notepad.
@@ -692,7 +712,13 @@ una conversación nueva.</li></ol>
 <p class="meta">También puedes escribir <code>/mcp</code> dentro de Claude Code. En la aplicación de escritorio, ese botón solo
 funciona si la dirección de Sofibot empieza por https://: si no, dice «must be https» y hay que usar el comando.</p>
 """
-    codex = f"""<ol class="guide"><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
+    codex = f"""<h3>En la aplicación de Codex, sin terminal</h3>
+<ol class="guide"><li>Abre <b>Configuración → Servidores MCP</b> (<i>Settings → MCP servers</i>) y añade un servidor.</li>
+<li>Elige <b>Streamable HTTP</b>. Nombre: <code>sofibot-informes</code>. URL: <code>{url}</code>. Guarda y reinicia Codex.</li>
+<li>En la lista de servidores, pulsa <b>Authenticate</b> junto a Sofibot.</li>
+<li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>
+<h3>En la terminal</h3>
+<ol class="guide"><li><b>Añade Sofibot a Codex</b>, una sola vez, en PowerShell:
 <pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>
 <li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre></li>
 <li>Se abre Sofibot en el navegador: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>"""
