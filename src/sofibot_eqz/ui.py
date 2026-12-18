@@ -264,6 +264,20 @@ code{overflow-wrap:anywhere}
 @media (max-width:760px){header{position:static;justify-content:space-between}header nav{order:3;flex:0 0 100%;min-width:0;flex-wrap:nowrap;overflow-x:auto}header nav a{white-space:nowrap}.who{max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs{flex-wrap:nowrap;overflow-x:auto}.tabgroup{flex:none;padding:0 8px}.tabgroup>div{flex-wrap:nowrap}.tabs a{white-space:nowrap;margin:0}}
 @media (max-width:640px){main{padding-top:24px}h1{font-size:24px}.pagehead{align-items:flex-start}details.step>div{padding-left:18px}}
+.wizard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:24px clamp(16px,3vw,32px);margin:8px 0 28px;box-shadow:var(--shadow)}.wizard>h2{margin-top:0}
+.wizard .question{border:0;border-top:1px solid var(--line);margin:0;padding:20px 0 8px;min-width:0}.wizard .path>.question:first-child{border-top:0;padding-top:4px}
+.wizard legend{float:left;width:100%;padding:0;margin:0 0 6px;font-size:19px;font-weight:600;color:var(--title)}.wizard legend+*{clear:both}.wizard legend:focus,.wizard h3:focus{outline:none}
+.answers{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:12px 0 8px;clear:both}
+button.answer{display:flex;gap:14px;align-items:center;text-align:left;padding:14px 16px;border:1.5px solid var(--line2);border-radius:8px;background:#fff;font-size:15px;line-height:1.35;width:100%}
+button.answer b{display:block;color:var(--title);font-weight:600}button.answer small{display:block;margin-top:2px;color:var(--soft);font-size:13px}
+button.answer .letter{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--line2);font-weight:600;color:var(--soft)}
+button.answer:hover{border-color:var(--cyan);background:#f7fafd}button.answer:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+button.answer[aria-pressed=true]{border-color:var(--blue);background:var(--tint)}button.answer[aria-pressed=true] .letter{background:var(--blue);border-color:var(--blue);color:#fff}
+.wizard .result h3{display:flex;gap:10px;align-items:center;margin:0 0 10px;font-size:19px;color:var(--title)}.wizard .result h3 svg{color:var(--good);flex:none}
+.wizard .result{background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-top:16px}.wizard .path>.result{border-top:1px solid var(--line)}
+button.link{border:0;background:none;padding:0;color:var(--link);text-decoration:underline;font-size:inherit;font-weight:inherit}button.link:hover{background:none;color:var(--title)}
+.wizard .restart{margin:14px 0 0}
+form.network label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4}form.network input{margin-top:3px;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.5s}*{transition:none!important}}
 """

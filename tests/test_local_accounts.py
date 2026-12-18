@@ -497,7 +497,9 @@ def test_connect_page_gives_a_local_account_its_token(local_portal, monkeypatch)
     assert "Generar token personal" in page and "Descargar el conector" not in page
     # First who is reading, then one section for each: the terminal is only in the developer's.
     assert 'href="#usuario"' in page and 'href="#desarrollador"' in page
-    user, developer = page.split('<section id="desarrollador">')
+    # The questionnaire comes first; the full list, folded, has the same steps.
+    assert page.index('id="cuestionario"') < page.index('id="todas"')
+    user, developer = page[page.index('id="todas"'):].split('<section id="desarrollador">')
     assert 'id="claude-desktop"' in user and 'id="codex"' in user and "claude mcp" not in user and "codex mcp" not in user
     assert 'id="claude-code"' in developer and "Trust workspace" in developer and "Tengo el código del proyecto" in developer
     assert page.count("Generar token personal") == 1

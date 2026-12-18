@@ -125,7 +125,9 @@ Sofibot con la otra, en el navegador que abre la IA, y se vuelve a conectar.
 
 El portal sirve las herramientas MCP en **`<dirección del portal>/mcp`** (por ejemplo
 `http://localhost:8080/mcp`). No hay nada que instalar en el equipo de cada persona ni tokens
-que copiar. La página **Conectar tu IA** pregunta primero quién eres y separa los pasos:
+que copiar. La página **Conectar tu IA** empieza con un **cuestionario**: unas preguntas tipo test (qué IA usa la
+persona, dónde la usa, si su cuenta de Claude es de empresa o personal…) que, respuesta a respuesta, llegan a los pasos
+de su caso. Debajo, plegada, está la lista completa de formas de conectar, para quien no quiera contestar:
 
 | Quién | Qué hace |
 |---|---|
@@ -168,6 +170,11 @@ En detalle:
        [sus conectores](https://claude.ai/customize/connectors/yours), pulsa *Conectar* y autoriza con su
        cuenta. No hay que activar *Auto-connect*: cada uno entra con la suya.
        Anthropic se conecta desde sus servidores, por eso el portal tiene que estar en internet.
+
+   El portal no puede saber si está en internet: lo deduce de la dirección (`https://` y no `localhost`
+   cuenta como internet). Si Sofibot solo se abre desde la red de la empresa aunque tenga dirección `https://`,
+   un administrador lo indica en **Administración → Conectar la IA** (o `SOFIBOT_RED=interna`): entonces la
+   página ofrece la extensión de Claude Desktop y Codex, y explica que ChatGPT y claude.ai no pueden llegar.
 
    El conector anterior (`sofibot-mcp.exe informes|consultas`, abajo) sigue funcionando a la vez: quien ya lo
    tiene no cambia nada, y es el que permite consultar datos.

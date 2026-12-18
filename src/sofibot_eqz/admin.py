@@ -391,6 +391,7 @@ publicados.</p><details><summary>Ver los primeros pasos</summary>{steps_html(ste
 <li>Cuentas locales: <b>{len(accounts)}</b></li><li>Microsoft Entra ID: {entra_state}</li></ul>
 <div class="actions"><a class="button" href="/admin/usuarios">Usuarios</a><a class="button" href="/admin/cuentas">Cuentas locales</a>
 <a class="button" href="/admin/entra">Entra ID</a></div></article>
+{network_card(request, token)}
 <article class="card">{ui.icon("book")}<h3>Documentación</h3><p class="meta">Instalación, seguridad, Entra ID, APIs y arquitectura.</p>
 <div class="actions"><a class="button" href="/admin/docs">Abrir</a></div></article></div>"""
     sections = await run_in_threadpool(lambda: [
@@ -407,6 +408,44 @@ publicados.</p><details><summary>Ver los primeros pasos</summary>{steps_html(ste
 <h2 id="cambios">Cambios de administración</h2>{f"<table><tr><th>Fecha (UTC)</th><th>Persona</th><th>Operación</th><th>Detalle</th></tr>{events}</table>" if events else "<p>Ninguno.</p>"}
 </details>"""
     return admin_page(request, "Administración", body, "inicio")
+
+
+def network_card(request: Request, token: str) -> str:
+    """Where Sofibot opens from: what «Conectar tu IA» offers (pages.on_internet). The portal can only guess it."""
+    from . import mcp_informes
+
+    guessed = pages.guessed_internet(mcp_informes.base_url(request))
+    chosen = pages.network_choice()
+    options = [("", f"Según la dirección (ahora parece {'que desde internet' if guessed else 'que solo desde la red de la empresa'})"),
+               ("internet", "Desde internet: Claude y ChatGPT se conectan sin descargar nada"),
+               ("interna", "Solo desde la red de la empresa o con VPN: extensión de Claude Desktop y Codex")]
+    radios = "".join(f'<label><input type="radio" name="red" value="{value}"{" checked" if value == chosen else ""}> {escape(text)}</label>'
+                     for value, text in options)
+    return f"""<article class="card" id="red">{ui.icon("spark")}<h3>Conectar la IA</h3>
+<p class="meta">¿Desde dónde se abre Sofibot? Decide qué ofrece «Conectar tu IA» a cada persona.</p>
+<form method="post" action="/admin/red" class="network"><input type="hidden" name="csrf" value="{token}">{radios}
+<div class="actions"><button class="primary">Guardar</button><a class="button" href="/conectar">Ver «Conectar tu IA»</a></div></form></article>"""
+
+
+@router.post("/red")
+async def save_network(request: Request):
+    try:
+        who = administrator(request)
+        fields = await posted(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    value = (fields.get("red") or [""])[0].strip().lower()
+    if value and value not in pages.NETWORK_CHOICES:
+        return RedirectResponse(f"/admin?mensaje={quote('No se ha guardado: elige una de las opciones.')}#red", 303)
+    saved = {key: item for key, item in portal_settings.saved().items() if key != pages.NETWORK}
+    try:
+        portal_settings.save({**saved, **({pages.NETWORK: value} if value else {})})
+    except OSError as exc:
+        log.warning("Cannot save where Sofibot opens from: %s", exc)
+        return RedirectResponse(f"/admin?mensaje={quote('No se puede guardar en la carpeta ajustes/ del servidor.')}#red", 303)
+    record(who.email, "Conectar tu IA", value or "según la dirección")
+    shown = {"internet": "desde internet", "interna": "solo desde la red de la empresa"}.get(value, "según la dirección")
+    return RedirectResponse(f"/admin?mensaje={quote(f'Guardado: Sofibot se abre {shown}. «Conectar tu IA» ya lo tiene en cuenta.')}#red", 303)
 
 
 def sql_state() -> str:

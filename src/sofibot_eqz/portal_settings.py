@@ -1,6 +1,7 @@
 """Portal settings an administrator saves from the portal instead of editing .env.
 
-Today: Microsoft Entra ID sign-in (Administración → Microsoft Entra ID). They are kept in
+Microsoft Entra ID sign-in (Administración → Microsoft Entra ID) and where Sofibot opens from (Administración →
+Conectar la IA). They are kept in
 ajustes/portal.json (the client secret encrypted: sealed.py, as in ajustes/sqlserver.json), win
 over .env and apply at once: `apply()` puts them in the portal process's environment, where
 auth.py and identity.py read them, and puts back the .env value of a setting no longer saved.
@@ -14,7 +15,7 @@ from . import config, sealed
 from .db import SERVICE_VARIABLE
 
 ENTRA_KEYS = ("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "SOFIBOT_PUBLIC_URL")
-KEYS = ENTRA_KEYS + ("SOFIBOT_AUTH",)
+KEYS = ENTRA_KEYS + ("SOFIBOT_AUTH", "SOFIBOT_RED")  # SOFIBOT_RED: where Sofibot opens from (pages.py)
 # The value of each key before anything saved here was applied (from .env or the shell).
 _ORIGINAL = {key: os.environ.get(key) for key in KEYS}
 _applied: set[str] = set()  # the keys apply() has set from portal.json

@@ -438,6 +438,28 @@ def mcp_settings() -> dict:
 FOLDER = r"C:\sofibot-mcp"
 
 
+# Where Sofibot opens from decides how an AI reaches it: from the internet, Claude's and ChatGPT's own servers
+# connect to /mcp; inside the company's network only programs on the person's computer can (the extension, Codex).
+NETWORK = "SOFIBOT_RED"  # internet | interna | empty: guessed from the address
+NETWORK_CHOICES = ("internet", "interna")
+
+
+def network_choice() -> str:
+    """What an administrator chose (Administración, or SOFIBOT_RED in .env); empty: guess from the address."""
+    value = os.environ.get(NETWORK, "").strip().lower()
+    return value if value in NETWORK_CHOICES else ""
+
+
+def guessed_internet(url: str) -> bool:
+    """An https address that is not this computer: probably on the internet (the portal cannot know)."""
+    return url.startswith("https://") and not any(host in url for host in ("//localhost", "//127.0.0.1", "//[::1]"))
+
+
+def on_internet(url: str) -> bool:
+    choice = network_choice()
+    return choice == "internet" if choice else guessed_internet(url)
+
+
 def exe_file():
     """The Windows program with both connectors (mcp-server/build-exe.ps1), if this installation has it."""
     path = config.MCP_DIR / "dist" / "sofibot-mcp.exe"
@@ -564,20 +586,21 @@ pega el bloque de Codex al final, cambia <code>SOFIBOT_AI</code> a <code>codex</
         from . import mcp_informes
 
         url = mcp_informes.base_url(request) + mcp_informes.PATH
-        public = url.startswith("https://") and not any(host in url for host in ("//localhost", "//127.0.0.1"))
+        public = on_internet(url)
         older = ui.fold("Conector anterior de Sofibot" + (", para consultar datos" if queries else ""), f"""
 <p>{"Es el que permite <b>consultar datos</b> con tu IA. " if queries else ""}Quien ya lo tiene no tiene que cambiar nada.</p>
 {installed}""", name="database" if queries else "gear", id="conector-anterior")
         # Without the .exe a portal inside the company's network has no extension: Claude Desktop uses the older one.
         only_older = not public and not exe
-        intro = who_for(public)
-        steps = (f"""<section id="usuario"><h2>Quiero crear informes con mi IA</h2>
+        intro = questionnaire(url, public, exe, mcp_informes.auto_authorize()) + network_hint(who, public)
+        steps = (who_for(public) + f"""<section id="usuario"><h2>Quiero crear informes con mi IA</h2>
 <p class="meta">Abre solo tu caso. Se hace una vez y no hace falta saber programar.</p>
 {user_cases(url, public, exe, mcp_informes.auto_authorize(), installed)}{older if queries and not only_older else ""}</section>
 """
                  + (claude_admin(url) if public else "")
                  + developer(url, ("" if queries or only_older else older)
                              + ("" if local else ui.fold("Configuración manual (avanzado)", where + blocks, name="gear"))))
+        steps = ui.fold("Ver todas las formas de conectar, sin contestar las preguntas", steps, name="book", id="todas")
     else:
         cards = "".join(f'<article class="card">{ui.icon(AI_ICONS[name])}<h3>{escape(name)}</h3><p>{escape(text)}</p>'
                         f'<div class="actions"><a class="button" href="{escape(link)}" target="_blank" rel="noopener">'
@@ -599,6 +622,16 @@ de IA que autorice la empresa.</p>"""
     return ui.page(request, "Conectar tu IA", body, active="conectar")
 
 
+def network_hint(who, public: bool) -> str:
+    """For administrators: what this page assumed about where Sofibot opens from, and where to change it."""
+    if who is None or ROLE_ADMIN not in who.roles:
+        return ""
+    where = "se abre desde internet" if public else "solo se abre desde la red de la empresa"
+    how = "como elegiste en Administración" if network_choice() else "lo deduce de la dirección"
+    return (f'<p class="notice">Para administradores: esta página da por hecho que Sofibot <b>{where}</b> ({how}). '
+            '<a href="/admin#red">Cambiarlo</a></p>')
+
+
 def who_for(public: bool) -> str:
     """The first choice of the page: who is reading. Each card leads to its own section."""
     people = [("usuario", "user", "Quiero crear informes con mi IA", "Usas Claude, ChatGPT o Codex. No hace falta saber programar.")]
@@ -612,44 +645,33 @@ def who_for(public: bool) -> str:
         for anchor, icon, title, text in people) + "</div>"
 
 
-def user_cases(url: str, public: bool, exe: bool, automatic: bool, installed: str) -> str:
-    """One fold per situation of a person who only uses the browser and an AI application. With an https address
-    Claude reaches the portal by itself (Connectors); otherwise, or if its organization does not allow adding
-    connectors, the extension runs on the person's computer. The portal cannot tell which case it is."""
+def pieces(url: str, exe: bool, automatic: bool, ids: bool = True) -> dict[str, str]:
+    """The steps of each way of connecting, as HTML: shown in the questionnaire and in the full list (ids only there,
+    so that each id is once in the page)."""
     url = escape(url)
     enter = "Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>."
-    extension = f"""<p>Solo para Claude Desktop en Windows. Este pequeño programa llega a Sofibot desde tu equipo.</p>
+    return {
+        "enter": enter,
+        "extension": f"""<p>Solo para Claude Desktop en Windows. Este pequeño programa llega a Sofibot desde tu equipo.</p>
 <ol class="guide"><li><a class="button primary" href="/descargas/sofibot-informes.mcpb">Descargar la extensión</a></li>
 <li>Abre el fichero descargado y pulsa <b>Instalar</b> en Claude Desktop.</li>
-<li>{"Se abre Sofibot y queda conectado. Si te lo pide, entra con tu cuenta." if automatic else enter}</li></ol>{NOT_OPENING}
+<li>{"Se abre Sofibot y queda conectado. Si te lo pide, entra con tu cuenta." if automatic else enter}</li></ol>{not_opening("no-se-abre" if ids else "")}
 <p class="meta">¿No ves las herramientas de Sofibot? Cierra Claude Desktop y vuelve a abrirlo. Tu acceso se guarda en
-<code>%USERPROFILE%\\.sofibot\\</code>, solo en este equipo: nunca contraseñas ni datos.</p>"""
-    if public:
-        claude = ui.fold("Claude de mi empresa (plan Team o Enterprise)", f"""
-<p><b>Lo normal. No se descarga nada ni se escribe ninguna dirección.</b> Vale para Claude Desktop y para claude.ai.</p>
+<code>%USERPROFILE%\\.sofibot\\</code>, solo en este equipo: nunca contraseñas ni datos.</p>""" if exe else """
+<p>Esta instalación de Sofibot todavía no incluye la extensión para Claude Desktop. Pídesela a quien administra Sofibot
+(tiene que añadir <code>sofibot-mcp.exe</code> al servidor), o usa Codex, que funciona sin ella.</p>""",
+        "claude_company": f"""<p><b>Lo normal. No se descarga nada ni se escribe ninguna dirección.</b> Vale para Claude Desktop y para claude.ai.</p>
 <ol class="guide"><li><a class="button primary" href="https://claude.ai/customize/connectors/yours" target="_blank"
 rel="noopener">Abrir mis conectores de Claude</a></li>
 <li>Busca el de Sofibot y pulsa <b>Conectar</b>. Tu empresa puede haberle puesto otro nombre.</li>
-<li>{enter}</li></ol>
-<p class="meta">¿No aparece? Pide a quien administra Claude en tu empresa que lo añada:
-<a href="#administrador">estos son sus pasos</a>.</p>""", name="spark", id="claude-desktop", open=True)
-        claude += ui.fold("Claude personal (plan Free, Pro o Max)", f"""
-<p>No se descarga nada. Lo añades tú, una sola vez.</p>
+<li>{enter}</li></ol>""",
+        "claude_personal": f"""<p>No se descarga nada. Lo añades tú, una sola vez.</p>
 <ol class="guide"><li>Abre <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">los conectores
 de Claude</a> y pulsa <b>Añadir → Añadir conector personalizado</b>.</li>
 <li>Nombre: <code>Sofibot informes</code><br>URL: <code>{url}</code></li>
 <li>Deja las demás opciones como están, pulsa <b>Añadir</b> y después <b>Conectar</b>.</li>
-<li>{enter}</li></ol>""", name="user", id="claude-personal")
-        claude += ui.fold("Claude, si Sofibot solo se abre en la red de la empresa o con VPN", """
-<p><b>Solo en este caso hace falta una descarga</b>, o si tu empresa no puede añadir el conector a Claude.</p>
-<p class="meta">¿No lo sabes? Abre esta página en el móvil <b>sin el wifi de la empresa ni VPN</b>: si se abre, está en
-internet y no necesitas la descarga.</p>""" + (extension if exe else """
-<p>Esta instalación todavía no incluye el programa. Pídeselo a quien administra Sofibot, o usa Codex, que sí funciona.</p>"""),
-                         name="desktop", id="claude-descarga")
-    else:
-        claude = ui.fold("Claude Desktop", f"""<p>Este Sofibot no está publicado en internet: Claude necesita una
-descarga para llegar a él.</p>{extension}""" if exe else installed, name="desktop", id="claude-desktop", open=True)
-    chatgpt = ui.fold("ChatGPT", f"""<p>Desde los complementos de ChatGPT. No se descarga nada. Tu cuenta tiene que poder crear
+<li>{enter}</li></ol>""",
+        "chatgpt": f"""<p>Desde los complementos de ChatGPT. No se descarga nada. Tu cuenta tiene que poder crear
 complementos.</p>
 <ol class="guide"><li>Abre <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">los complementos de ChatGPT</a>,
 pulsa <b>+</b> y elige añadir un servidor MCP personalizado (<i>Add custom MCP server</i>).</li>
@@ -657,31 +679,197 @@ pulsa <b>+</b> y elige añadir un servidor MCP personalizado (<i>Add custom MCP 
 <li>En <b>Autenticación</b>, deja <b>OAuth</b>. Marca <b>Lo entiendo y quiero continuar</b> y pulsa <b>Crear como
 complemento</b>.</li>
 <li>{enter}</li>
-<li>En una conversación nueva, escribe <code>@</code> y elige Sofibot.</li></ol>""", name="chat", id="chatgpt") if public else ""
-    return claude + chatgpt + ui.fold("Codex", f"""<p>En la aplicación de Codex, sin terminal. No se descarga nada más.</p>
+<li>En una conversación nueva, escribe <code>@</code> y elige Sofibot.</li></ol>""",
+        "codex": f"""<p>En la aplicación de Codex, sin terminal. No se descarga nada más.</p>
 <ol class="guide"><li>Abre <b>Configuración → Servidores MCP</b> (<i>Settings → MCP servers</i>) y añade un servidor.</li>
 <li>Elige <b>Streamable HTTP</b>. Nombre: <code>sofibot-informes</code>. URL: <code>{url}</code>. Guarda y reinicia Codex.</li>
 <li>En la lista de servidores, pulsa <b>Authenticate</b> junto a Sofibot.</li>
-<li>{enter}</li></ol>""", name="code", id="codex")
+<li>{enter}</li></ol>""",
+        "claude_code": f"""<ol class="guide"><li>Añade Sofibot, una sola vez, en PowerShell:
+<pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre></li>
+<li>Inicia sesión: <pre><code>claude mcp login sofibot-informes</code></pre></li>
+<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>. Después abre una conversación nueva.</li></ol>
+<p class="meta">También puedes escribir <code>/mcp</code> dentro de Claude Code. En la aplicación de escritorio, ese botón solo
+funciona si la dirección de Sofibot empieza por https://: si no, dice «must be https» y hay que usar el comando.</p>""",
+        "codex_terminal": f"""<ol class="guide"><li>Añade Sofibot, una sola vez, en PowerShell:
+<pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>
+<li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre></li>
+<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>""",
+    }
 
 
-def claude_admin(url: str) -> str:
+def user_cases(url: str, public: bool, exe: bool, automatic: bool, installed: str) -> str:
+    """One fold per situation of a person who only uses the browser and an AI application. With an https address
+    Claude reaches the portal by itself (Connectors); otherwise, or if its organization does not allow adding
+    connectors, the extension runs on the person's computer. The portal cannot tell which case it is."""
+    part = pieces(url, exe, automatic)
+    if public:
+        claude = ui.fold("Claude de mi empresa (plan Team o Enterprise)", part["claude_company"] + """
+<p class="meta">¿No aparece? Pide a quien administra Claude en tu empresa que lo añada:
+<a href="#administrador">estos son sus pasos</a>.</p>""", name="spark", id="claude-desktop", open=True)
+        claude += ui.fold("Claude personal (plan Free, Pro o Max)", part["claude_personal"], name="user", id="claude-personal")
+        claude += ui.fold("Claude, si Sofibot solo se abre en la red de la empresa o con VPN", """
+<p><b>Solo en este caso hace falta una descarga</b>, o si tu empresa no puede añadir el conector a Claude.</p>
+<p class="meta">¿No lo sabes? Abre esta página en el móvil <b>sin el wifi de la empresa ni VPN</b>: si se abre, está en
+internet y no necesitas la descarga.</p>""" + part["extension"], name="desktop", id="claude-descarga")
+    else:
+        claude = ui.fold("Claude Desktop", f"""<p>Este Sofibot no está publicado en internet: Claude necesita una
+descarga para llegar a él.</p>{part["extension"]}""" if exe else installed, name="desktop", id="claude-desktop", open=True)
+    chatgpt = ui.fold("ChatGPT", part["chatgpt"], name="chat", id="chatgpt") if public else ""
+    return claude + chatgpt + ui.fold("Codex", part["codex"], name="code", id="codex")
+
+
+def questionnaire(url: str, public: bool, exe: bool, automatic: bool) -> str:
+    """«Conectar tu IA» as a few test-like questions, one after the other, that end in the person's case.
+    The answers only show the next step in this page (WIZARD_SCRIPT); without JavaScript the full list below is enough."""
+    part = pieces(url, exe, automatic, ids=False)
+    claude_place = "q_claude_account" if public else ("r_extension" if exe else "r_no_extension")
+    not_here = "q_claude_account" if public else "r_claude_web"
+    questions = {
+        "q_ai": ("¿Con qué IA quieres crear informes?", "Elige la que usas en el trabajo.", [
+            ("Claude", "La aplicación de escritorio o claude.ai", "q_claude_where"),
+            ("ChatGPT", "chatgpt.com o su aplicación", "r_chatgpt" if public else "r_no_chatgpt"),
+            ("Codex", "El asistente de OpenAI para programar", "q_codex_where"),
+            ("Claude Code", "En la terminal o en VS Code", "r_claude_code"),
+            ("Todavía no uso ninguna", "Te decimos cuál instalar", "r_none")]),
+        "q_claude_where": ("¿Dónde usas Claude?", "", [
+            ("En la aplicación de escritorio, en Windows", "El programa Claude instalado en tu ordenador", claude_place),
+            ("En el navegador", "Entras en claude.ai", not_here),
+            ("En la aplicación de escritorio, en Mac", "", not_here)]),
+        "q_claude_account": ("¿Tu cuenta de Claude es de la empresa o es personal?",
+                             "Si te la dio la empresa, es de empresa. Si la pagas tú o es gratis, es personal.", [
+            ("De la empresa", "Plan Team o Enterprise", "q_claude_listed"),
+            ("Personal", "Gratis, Pro o Max", "r_claude_personal"),
+            ("Soy quien administra el Claude de la empresa", "Quiero añadir Sofibot para todos", "r_claude_admin")]),
+        "q_claude_listed": ("¿Aparece Sofibot en tus conectores de Claude?",
+                            '<a href="https://claude.ai/customize/connectors/yours" target="_blank" rel="noopener">Abre tus '
+                            "conectores de Claude</a> y busca Sofibot. Tu empresa puede haberle puesto otro nombre.", [
+            ("Sí, aparece", "", "r_claude_company"),
+            ("No aparece", "", "r_claude_ask")]),
+        "q_codex_where": ("¿Dónde usas Codex?", "", [
+            ("En la aplicación de Codex", "Con ventanas, sin escribir comandos", "r_codex"),
+            ("En la terminal o en VS Code", "", "r_codex_terminal")]),
+    }
+    other = ' Si no, <button type="button" class="link" data-restart>elige otra IA</button>.'
+    results = {
+        "r_claude_company": ("Claude de tu empresa", part["claude_company"]),
+        "r_claude_ask": ("Falta que tu empresa añada Sofibot a Claude", """<p>Solo puede hacerlo quien administra Claude en tu
+empresa, y es una vez para todos. Pásale esta página: en <b>Soy quien administra el Claude de la empresa</b> tiene sus pasos.
+Cuando lo haya añadido, vuelve aquí y contesta <b>Sí, aparece</b>.</p>""" + (
+            "<p><b>¿Tienes prisa y usas Claude Desktop en Windows?</b> Puedes usar la extensión mientras tanto:</p>"
+            + part["extension"] if exe else "")),
+        "r_claude_personal": ("Claude personal", part["claude_personal"]),
+        "r_claude_admin": ("Añadir Sofibot al Claude de la empresa", claude_admin(url, section=False)),
+        "r_extension": ("Claude Desktop con la extensión de Sofibot", part["extension"]),
+        "r_no_extension": ("Claude Desktop", part["extension"]),
+        "r_claude_web": ("Así no se puede: usa Claude Desktop en Windows", """<p>Sofibot solo se abre desde la red de la
+empresa, y Claude en el navegador o en Mac se conecta desde internet: no puede llegar a él.</p>
+<p>Usa la <b>aplicación de escritorio de Claude en Windows</b>, o Codex.""" + other + "</p>"),
+        "r_chatgpt": ("ChatGPT", part["chatgpt"]),
+        "r_no_chatgpt": ("Así no se puede: ChatGPT no llega a este Sofibot", """<p>Sofibot solo se abre desde la red de la
+empresa, y ChatGPT se conecta desde los servidores de OpenAI, en internet: no puede llegar a él.</p>
+<p>Usa la <b>aplicación de escritorio de Claude en Windows</b>, o la aplicación de Codex, que también es de OpenAI.""" + other + "</p>"),
+        "r_codex": ("La aplicación de Codex", part["codex"]),
+        "r_codex_terminal": ("Codex en la terminal", part["codex_terminal"]),
+        "r_claude_code": ("Claude Code", part["claude_code"] + """<p class="meta">¿Tienes el código del proyecto de Sofibot?
+Entonces no necesitas esto: mira <a href="#proyecto">Tengo el código del proyecto</a>.</p>"""),
+        "r_none": ("Instala primero una IA", f"""<p>Te recomendamos <b>Claude</b>. {"Puedes usarlo en el navegador o con su aplicación." if public else
+"Instala su <b>aplicación de escritorio en Windows</b>: es la que puede llegar a este Sofibot."}</p>
+<div class="actions"><a class="button primary" href="https://claude.ai/download" target="_blank" rel="noopener">Descargar Claude</a>
+<button type="button" data-restart>Ya la tengo: empezar</button></div>"""),
+    }
+    reachable, waiting = set(), ["q_ai"]  # only the steps this installation can lead to
+    while waiting:
+        key = waiting.pop()
+        if key not in reachable:
+            reachable.add(key)
+            waiting += [target for _, _, target in questions.get(key, ("", "", []))[2]]
+    questions = {key: value for key, value in questions.items() if key in reachable}
+    results = {key: value for key, value in results.items() if key in reachable}
+    letters = "ABCDE"
+    nodes = []
+    for key, (question, hint, answers) in questions.items():
+        options = "".join(
+            f'<button type="button" class="answer" data-next="{target}" aria-pressed="false"><span class="letter" aria-hidden="true">'
+            f'{letters[number]}</span><span><b>{escape(label)}</b>{f"<small>{escape(detail)}</small>" if detail else ""}</span></button>'
+            for number, (label, detail, target) in enumerate(answers))
+        nodes.append(f'<fieldset class="question" data-node="{key}" hidden><legend tabindex="-1">{escape(question)}</legend>'
+                     f'{f"<p>{hint}</p>" if hint else ""}<div class="answers">{options}</div></fieldset>')
+    for key, (title, body) in results.items():
+        nodes.append(f'<div class="question result" data-node="{key}" hidden><h3 tabindex="-1">{ui.svg("check", 22)}Tu caso: '
+                     f'{escape(title)}</h3>{body}<p class="restart"><button type="button" class="link" data-restart>Empezar de '
+                     f'nuevo</button></p></div>')
+    return f"""<section class="wizard" id="cuestionario" data-start="q_ai" hidden><h2>Contesta y te decimos qué hacer</h2>
+<p class="meta">Unas preguntas sencillas. Al final verás solo los pasos de tu caso.</p>
+<div class="path" aria-live="polite"></div><div class="store">{"".join(nodes)}</div></section>{WIZARD_SCRIPT}"""
+
+
+# Each answer shows the next question (or the result) under the ones already answered; another answer
+# to an earlier question takes away everything after it. Without JavaScript the questionnaire stays hidden.
+WIZARD_SCRIPT = """<script>
+(function () {
+  var wizard = document.getElementById("cuestionario");
+  if (!wizard) return;
+  var path = wizard.querySelector(".path"), store = wizard.querySelector(".store");
+  function clear(step) {
+    step.querySelectorAll("[aria-pressed]").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+  }
+  function cut(after) {  // the steps after this one go back to the store
+    while (after && after.nextElementSibling) {
+      var step = after.nextElementSibling;
+      step.hidden = true; clear(step); store.appendChild(step);
+    }
+  }
+  function show(key, focus) {
+    var step = store.querySelector('[data-node="' + key + '"]');
+    if (!step) return;
+    path.appendChild(step); step.hidden = false;
+    if (focus) {
+      var title = step.querySelector("legend, h3");
+      title.focus({preventScroll: true});
+      step.scrollIntoView({block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    }
+  }
+  wizard.addEventListener("click", function (event) {
+    var answer = event.target.closest("button[data-next]");
+    if (answer) {
+      var step = answer.closest(".question");
+      cut(step); clear(step); answer.setAttribute("aria-pressed", "true");
+      show(answer.dataset.next, true);
+      return;
+    }
+    if (event.target.closest("[data-restart]")) {
+      var first = path.firstElementChild;
+      cut(first); clear(first);
+      first.querySelector("legend").focus({preventScroll: true});
+      wizard.scrollIntoView({block: "start", behavior: "smooth"});
+    }
+  });
+  wizard.hidden = false;
+  show(wizard.dataset.start, false);
+})();
+</script>"""
+
+
+def claude_admin(url: str, section: bool = True) -> str:
     """Adding the connector to Claude once for everyone: in Team and Enterprise only the organization's owner can."""
-    return f"""<section id="administrador"><h2>Administro Claude en mi empresa</h2>
-<div class="panel"><p>Solo el propietario de la organización en Claude puede hacerlo. Es <b>una vez para todos</b>.</p>
+    steps = f"""<p>Solo el propietario de la organización en Claude puede hacerlo. Es <b>una vez para todos</b>.</p>
 <ol class="guide"><li>Abre <a href="https://claude.ai/admin-settings/connectors" target="_blank" rel="noopener">Configuración
 de la organización → Conectores</a> y pulsa <b>Añadir → Personalizado → Web</b>.</li>
 <li>Nombre: <code>Sofibot informes</code><br>URL: <code>{escape(url)}</code></li>
 <li>Deja las demás opciones como están y pulsa <b>Añadir</b>.</li>
 <li>Avisa a tu equipo: cada persona lo busca en sus conectores y pulsa <b>Conectar</b>.</li></ol>
 <p class="meta">No actives <b>Auto-connect</b>: cada persona entra en Sofibot con su cuenta y tiene sus propios permisos. Sofibot
-tiene que poder abrirse desde internet.</p></div></section>
+tiene que poder abrirse desde internet.</p>"""
+    if not section:
+        return steps
+    return f"""<section id="administrador"><h2>Administro Claude en mi empresa</h2>
+<div class="panel">{steps}</div></section>
 """
 
 
 def developer(url: str, more: str) -> str:
     """The repository already has the connection: .mcp.json and .claude/settings.json (Claude Code), .codex/config.toml."""
-    url = escape(url)
     project = """<p><b>No necesitas conectar nada.</b> Abre Claude Code o Codex en la carpeta del proyecto y pídele el informe.
 Pasará por <b>Revisión</b> antes de publicarse, igual que los demás.</p>
 <p><b>¿Quieres que quede a tu nombre?</b> Usa la conexión con Sofibot. Ya viene configurada para
@@ -689,16 +877,8 @@ Pasará por <b>Revisión</b> antes de publicarse, igual que los demás.</p>
 <ul><li><b>Claude Code:</b> si al abrir la carpeta lo pregunta, pulsa <b>Trust workspace</b>. Después ejecuta
 <code>claude mcp login sofibot-informes</code>.</li>
 <li><b>Codex:</b> ejecuta <code>codex mcp login sofibot-informes</code>.</li></ul>"""
-    code = f"""<ol class="guide"><li>Añade Sofibot, una sola vez, en PowerShell:
-<pre><code>claude mcp add --transport http --scope user sofibot-informes {url}</code></pre></li>
-<li>Inicia sesión: <pre><code>claude mcp login sofibot-informes</code></pre></li>
-<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>. Después abre una conversación nueva.</li></ol>
-<p class="meta">También puedes escribir <code>/mcp</code> dentro de Claude Code. En la aplicación de escritorio, ese botón solo
-funciona si la dirección de Sofibot empieza por https://: si no, dice «must be https» y hay que usar el comando.</p>"""
-    codex = f"""<ol class="guide"><li>Añade Sofibot, una sola vez, en PowerShell:
-<pre><code>codex mcp add sofibot-informes --url {url}</code></pre></li>
-<li>Inicia sesión: <pre><code>codex mcp login sofibot-informes</code></pre></li>
-<li>Se abre Sofibot: entra con tu cuenta y pulsa <b>Autorizar</b>.</li></ol>"""
+    part = pieces(url, True, False)
+    code, codex = part["claude_code"], part["codex_terminal"]
     return f"""<section id="desarrollador"><h2>Soy desarrollador</h2>
 <p class="meta">Si usas Sofibot desde el navegador, no necesitas nada de este apartado.</p>
 {ui.fold("Tengo el código del proyecto", project, name="code", id="proyecto")}
@@ -710,7 +890,11 @@ funciona si la dirección de Sofibot empieza por https://: si no, dice «must be
 
 # Windows may have no program for .mcpb files even with Claude Desktop installed: then it offers Notepad.
 # The other two ways are Claude's own (claude.com/docs/connectors/building/mcpb).
-NOT_OPENING = ui.fold("¿No se abre Claude Desktop, o Windows pregunta con qué abrir el fichero?", """
+def not_opening(id: str = "") -> str:
+    return ui.fold("¿No se abre Claude Desktop, o Windows pregunta con qué abrir el fichero?", NOT_OPENING, name="info", id=id)
+
+
+NOT_OPENING = """
 <p>No elijas el Bloc de notas ni Word: cierra esa ventana e instálalo desde Claude Desktop.</p>
 <ol class="guide"><li>Abre <b>Claude Desktop</b> desde el menú Inicio.</li>
 <li><b>Arrastra</b> el fichero <code>sofibot-informes.mcpb</code> desde la carpeta Descargas hasta la ventana de Claude.</li>
@@ -718,7 +902,7 @@ NOT_OPENING = ui.fold("¿No se abre Claude Desktop, o Windows pregunta con qué 
 <p><b>¿Arrastrarlo no hace nada?</b> En Claude Desktop, abre <b>Configuración → Extensiones → Configuración avanzada →
 Instalar extensión…</b> (en inglés, <i>Settings → Extensions → Advanced settings → Install Extension…</i>) y elige el fichero.</p>
 <p class="meta">Si la ventana de instalación se cierra sola, actualiza Claude Desktop y repítelo. Si tu empresa administra
-Claude, puede que un administrador tenga que permitir las extensiones.</p>""", name="info", id="no-se-abre")
+Claude, puede que un administrador tenga que permitir las extensiones.</p>"""
 
 
 def direct_available(who) -> bool:

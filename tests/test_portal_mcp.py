@@ -106,7 +106,11 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     (folders / "mcp" / "dist").mkdir(parents=True)
     (folders / "mcp" / "dist" / "sofibot-mcp.exe").write_bytes(b"MZ fake")
     page = client.get("/conectar").text
-    assert page.count('href="/descargas/sofibot-informes.mcpb"') == 1 and "no está publicado en internet" in page
+    # The questionnaire leads to it (Claude, Windows); the full list below has it once more.
+    assert page.count('href="/descargas/sofibot-informes.mcpb"') == 2 and "no está publicado en internet" in page
+    quiz, page = page.split('id="todas"')
+    assert 'data-next="r_extension"' in quiz and 'data-next="r_no_chatgpt"' in quiz and 'data-node="r_chatgpt"' not in quiz
+    assert 'data-node="q_claude_account"' not in quiz  # inside the company's network there are no Claude connectors
     assert page.count('id="no-se-abre"') == 1 and "Arrastra" in page  # Windows without a program for .mcpb
     assert "Añadir conector personalizado" not in page  # localhost: Anthropic's servers cannot reach it
     assert "Conector anterior de Sofibot" in page and 'id="administrador"' not in page and 'id="chatgpt"' not in page
@@ -117,6 +121,8 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     assert manifest["server"]["mcp_config"]["env"] == {"SOFIBOT_URL": BASE}
     assert manifest["compatibility"]["platforms"] == ["win32"]
     public = client.get("/conectar", headers={"host": "informes.empresa.test", "x-forwarded-proto": "https"}).text
+    quiz, public = public.split('id="todas"')
+    assert 'data-node="r_chatgpt"' in quiz and 'data-node="q_claude_listed"' in quiz and 'data-node="r_no_chatgpt"' not in quiz
     assert "Añadir conector personalizado" in public and "https://informes.empresa.test/mcp" in public
     # In a company each person only presses Conectar; the owner of its Claude adds the address once, in another section.
     company = public[public.index('id="claude-desktop"'):public.index('id="claude-personal"')]
@@ -128,3 +134,32 @@ def test_connect_page_offers_the_extension_and_the_app_connector(client, monkeyp
     assert public.index("solo se abre en la red de la empresa") < public.index('href="/descargas/sofibot-informes.mcpb"')
     assert "https://informes.empresa.test/mcp" in public[public.index('id="chatgpt"'):public.index('id="codex"')]
     assert public.count('id="claude-desktop"') == 1 and "Streamable HTTP" in public
+
+
+def test_an_administrator_says_sofibot_only_opens_inside_the_company(client, monkeypatch, folders):  # noqa: F811
+    """With an https address the page guesses «internet»; inside a company that is wrong, so an administrator says so."""
+    from sofibot_eqz import config
+
+    monkeypatch.setattr(config, "MCP_DIR", folders / "mcp")
+    (folders / "mcp" / "dist").mkdir(parents=True)
+    (folders / "mcp" / "dist" / "sofibot-mcp.exe").write_bytes(b"MZ fake")
+    local_sign_in(client)
+    company = {"host": "sofibot.empresa.test", "x-forwarded-proto": "https"}
+    page = client.get("/conectar", headers=company).text
+    assert "se abre desde internet</b> (lo deduce de la dirección)" in page and 'data-node="r_chatgpt"' in page
+    admin = client.get("/admin", headers=company).text
+    assert 'action="/admin/red"' in admin and "ahora parece que desde internet" in admin
+    assert client.post("/admin/red", data={"csrf": "otro", "red": "interna"}).status_code == 403
+    wrong = client.post("/admin/red", data={"csrf": csrf(admin), "red": "marte"}, follow_redirects=False)
+    assert "elige%20una%20de%20las%20opciones" in wrong.headers["location"]
+    saved = client.post("/admin/red", data={"csrf": csrf(admin), "red": "interna"}, follow_redirects=False)
+    assert saved.status_code == 303 and saved.headers["location"].startswith("/admin?mensaje=")
+    page = client.get("/conectar", headers=company).text
+    quiz = page.split('id="todas"')[0]
+    assert "solo se abre desde la red de la empresa</b> (como elegiste en Administración)" in page
+    assert 'data-node="r_no_chatgpt"' in quiz and 'data-node="r_chatgpt"' not in quiz and 'data-next="r_extension"' in quiz
+    assert 'id="chatgpt"' not in page and 'id="administrador"' not in page  # the full list follows the same choice
+    checked = client.get("/admin", headers=company).text
+    assert 'value="interna" checked' in checked
+    client.post("/admin/red", data={"csrf": csrf(checked), "red": ""})
+    assert "lo deduce de la dirección" in client.get("/conectar", headers=company).text
