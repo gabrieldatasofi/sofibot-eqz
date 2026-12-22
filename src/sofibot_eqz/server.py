@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, access, admin, auth, config, drafts, identity, mcp_informes, pages, portal_settings, primer_arranque, projects, review, sealed, settings_check
+from . import __version__, access, admin, estilo, auth, config, drafts, identity, mcp_informes, pages, portal_settings, primer_arranque, projects, review, sealed, settings_check
 from .db import Gold
 from .identity import ROLE_AUTHOR, Identity
 
@@ -288,6 +288,7 @@ app.router.routes[0:0] = mcp_informes.routes
 app.include_router(mcp_informes.router)
 app.include_router(review.router)
 app.include_router(pages.router)
+app.include_router(estilo.router)
 app.include_router(admin.router)
 ADMIN = "administrador (token)"
 

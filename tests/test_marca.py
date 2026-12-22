@@ -5,7 +5,13 @@ import zlib
 
 import pytest
 
-from sofibot_eqz import Chart, Report, Workbook, drafts, marca
+from sofibot_eqz import Chart, Report, Workbook, drafts, marca, plantillas
+
+
+@pytest.fixture
+def template(folders):
+    """A template in use, so that marca.save() and the rest change it."""
+    return plantillas.create("Prueba", "ana")
 
 
 def png(width=120, height=40) -> bytes:
@@ -22,7 +28,7 @@ def test_without_a_brand_reports_keep_datasofi(folders, tmp_path):
     assert "datasofi-white.png" in page and "<span class=\"company-logo" not in page and "#2C3968" in page
 
 
-def test_the_brand_changes_colours_logo_and_excel(folders, tmp_path):
+def test_the_brand_changes_colours_logo_and_excel(template, tmp_path):
     marca.save("Ejemplo S.A.", "ambos", ["#112233", "#aa5500", "#00AA00", "#0000AA"])
     marca.save_logo(png())
     assert marca.load()["colores"] == ["#112233", "#AA5500", "#00AA00", "#0000AA"] and marca.custom()
@@ -43,13 +49,13 @@ def test_the_brand_changes_colours_logo_and_excel(folders, tmp_path):
 
 
 @pytest.mark.parametrize("data", [b"<svg onload=alert(1)>", b"GIF89a", png() + b"x" * marca.LOGO_MAX_BYTES])
-def test_only_small_png_or_jpg_logos(folders, data):
+def test_only_small_png_or_jpg_logos(template, data):
     with pytest.raises(marca.BrandError):
         marca.save_logo(data)
     assert marca.logo() is None
 
 
-def test_colours_and_places_are_checked(folders):
+def test_colours_and_places_are_checked(template):
     with pytest.raises(marca.BrandError):
         marca.save("", "barra", ["red", "#000000", "#000000", "#000000"])
     with pytest.raises(marca.BrandError):
@@ -65,7 +71,7 @@ def test_charts_make_room_for_long_labels_and_can_be_resized(folders):
 
 
 
-def test_the_company_chooses_the_font(folders, tmp_path):
+def test_the_company_chooses_the_font(template, tmp_path):
     marca.save("", "barra", marca.DATASOFI, "georgia")
     report = Report("Ventas")
     report.add_chart(Chart.bar("Ventas", ["A"], [1]))
@@ -75,7 +81,7 @@ def test_the_company_chooses_the_font(folders, tmp_path):
     Workbook("Ventas").add_sheet("Tiendas", ["Tienda"], [("A",)]).write(tmp_path / "v.xlsx")
 
 
-def test_the_company_uploads_its_own_font(folders, tmp_path):
+def test_the_company_uploads_its_own_font(template, tmp_path):
     marca.save("", "barra", marca.DATASOFI, "propia")
     assert marca.load()["letra"] == "roboto"  # without its file, Roboto
     marca.save_font(b"wOF2" + b"\x00" * 100)

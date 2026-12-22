@@ -195,7 +195,7 @@ Si se usan asistentes de IA (Claude Code, Copilot, Codex…) para escribir infor
 - El asistente trabaja **solo con la estructura** (`reports/gold_schema.json`), que no
   contiene datos.
 - También recibe la guía de estilo de la empresa y las notas personales del autor
-  (Administración → Estilo de los informes; Tu perfil). Las escriben personas y no deben
+  (la plantilla en uso de Administración → Estilo de los informes; Tu perfil). Las escriben personas y no deben
   llevar datos de la base de datos.
 - El asistente **no** recibe credenciales de SQL Server ni ejecuta builds contra los datos
   reales: el build lo lanza una persona, que revisa el resultado.

@@ -270,24 +270,37 @@ docker compose run --rm sofibot sofibot build --all             # todos
   `acceso/permisos.json` ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md)).
 - Con `SOFIBOT_BUILD_SCHEDULE` el portal regenera todos los informes cada día ([05 · Operación](05-operacion.md)).
 
-### Estilo de la empresa: logo, colores y guía
+### Estilo de la empresa: plantillas
 
 En **Administración → Estilo de los informes** un administrador decide cómo son todos los
-informes de la empresa:
+informes de la empresa con **plantillas**. Cada plantilla tiene:
 
-- **Logo, colores y letra.** Logo (PNG o JPG, hasta 500 KB), nombre de la empresa, dónde va el logo
-  (en la barra de arriba en lugar del de Datasofi, en la cabecera del informe o en los dos
+- **Logo, colores y letra.** Logo (PNG o JPG, hasta 500 KB), nombre de la empresa, dónde va el
+  logo (en la barra de arriba en lugar del de Datasofi, en la cabecera del informe o en los dos
   sitios) y cuatro colores: el principal (barra, cabecera y cabeceras de tablas del Excel) y
   los de las gráficas, en orden. Y el tipo de letra: Roboto (la de Datasofi), una de las
   habituales (Arial, Segoe UI, Calibri, Verdana, Trebuchet MS, Georgia) o la de la empresa,
   subiendo su fichero (.woff2, .woff, .ttf u .otf, hasta 1,5 MB; va dentro de cada informe,
-  así que su licencia tiene que permitirlo; en el Excel se usa Arial). Sofibot los pone solo al generar cada informe, en la página
-  y en el Excel; los informes ya publicados cambian la próxima vez que se generan. Se guardan
-  en `reports/.marca/`.
+  así que su licencia tiene que permitirlo; en el Excel se usa Arial). Sofibot los pone solo
+  al generar cada informe, en la página y en el Excel.
 - **Guía de estilo**, en Markdown: textos, orden de la página, formato de los números, hojas
-  del Excel… Empieza con una plantilla de Datasofi que se puede cambiar o recuperar. La IA la
-  recibe con la guía para escribir informes (`report_guide`) y la sigue. Se guarda en
-  `reports/guia-de-estilo.md`.
+  del Excel… La IA la recibe con la guía para escribir informes (`report_guide`) y la sigue.
+
+Solo una plantilla está **en uso**: la que se aplica a los informes. Los informes ya
+publicados cambian la próxima vez que se generan. Con las plantillas se puede:
+
+- **Crear** una nueva, desde la de Datasofi o como copia de otra; **duplicar** y **borrar**
+  (menos la que está en uso).
+- **Editar** y **Guardar** (sobrescribe; la versión anterior queda en el **historial** y se
+  puede **recuperar**) o **Guardar como plantilla nueva** (la original no cambia).
+- Ver su **vista previa**: un informe de ejemplo con datos inventados en el estilo de la
+  plantilla (logo, colores y letra; la guía solo la aplica la IA en los informes de verdad).
+- **Mezclar dos plantillas**: para cada apartado de la guía (cada título `##`) se elige el de
+  A, el de B, los dos o ninguno, y lo mismo con los colores, la letra y el logo. Se crea una
+  plantilla nueva, sin poner en uso.
+
+La primera vez que se abre la página se crea la «Plantilla de Datasofi», en uso. Se guardan en
+`reports/.plantillas/` (sin datos).
 
 Cada autor puede añadir además **sus propias notas** en **Tu perfil → Mis notas para los
 informes** (por ejemplo, «los nombres de producto son largos: usa barras horizontales»). Se

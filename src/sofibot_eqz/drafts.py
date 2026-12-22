@@ -220,44 +220,22 @@ def review_state(slug: str) -> str | None:
 
 
 # --- The company's report style -----------------------------------------------------------
-# A guide in Markdown that an administrator edits (Administración → Estilo de los informes) so that
-# every report looks the same. It goes to the AI with the report guide. Until someone saves one,
-# Datasofi's template. In reports/, next to the schema contract: no data and nothing secret.
-STYLE_TEMPLATE = Path(__file__).resolve().parent / "guia_de_estilo.md"
-STYLE_NAME = "guia-de-estilo.md"
+# The style guide of the template in use (plantillas.py, edited in Administración → Estilo de los
+# informes) goes to the AI with the report guide; until there is one, Datasofi's template.
 STYLE_MAX_CHARS = 20_000
 
 
-def style_file() -> Path:
-    return config.REPORTS_DIR / STYLE_NAME
-
-
 def style_template() -> str:
-    return STYLE_TEMPLATE.read_text(encoding="utf-8")
+    from . import plantillas
+
+    return plantillas.datasofi_guide()
 
 
-def style_guide() -> tuple[str, bool]:
-    """(the style guide, True if an administrator saved it; False: the template)."""
-    try:
-        text = style_file().read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return style_template(), False
-    return (text, True) if text.strip() else (style_template(), False)
+def style_guide() -> tuple[str, str]:
+    """(the style guide in use, the name of its template, "" for Datasofi's default)."""
+    from . import plantillas
 
-
-def save_style(text: str) -> None:
-    """Save the administrator's guide; an empty text goes back to the template."""
-    text = text.replace("\r\n", "\n").strip()
-    if len(text) > STYLE_MAX_CHARS:
-        raise DraftError(f"La guía puede tener como mucho {STYLE_MAX_CHARS} caracteres", 400)
-    path = style_file()
-    if not text:
-        path.unlink(missing_ok=True)
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    return plantillas.active_guide()
 
 
 # Each author can add their own notes (Tu perfil → Mis notas para los informes): they go after the company's

@@ -321,21 +321,19 @@ def test_failed_preview_is_shown_only_to_reviewers(review, monkeypatch):
 
 
 def test_the_company_style_goes_to_the_ai_with_the_guide(contract):
-    """Until an administrator saves one, Datasofi's template; then theirs, at the end of the report guide."""
+    """Until a template is in use, Datasofi's guide; then the one in use, at the end of the report guide."""
+    from sofibot_eqz import plantillas, projects
+
     guide = drafts.describe_schema()["report_guide"]
     assert guide.index("check_draft") < guide.index("## Company report style") and "#2C3968" in guide
-    assert drafts.style_guide() == (drafts.style_template(), False)
-    drafts.save_style("# Estilo de Ejemplo S.A.\r\n\r\n- Gráficas en verde `#00AA55`.\r\n")
-    text, custom = drafts.style_guide()
-    assert custom and text == "# Estilo de Ejemplo S.A.\n\n- Gráficas en verde `#00AA55`.\n"
+    assert drafts.style_guide() == (drafts.style_template(), "")
+    first = plantillas.create("Ejemplo", "ana")
+    plantillas.save(first, "ana", "Ejemplo", "# Estilo de Ejemplo S.A.\r\n\r\n- Gráficas en verde.\r\n", lambda: None)
+    assert drafts.style_guide() == ("# Estilo de Ejemplo S.A.\n\n- Gráficas en verde.\n", "Ejemplo")
+    second = plantillas.create("Otra", "ana")  # not in use: the AI does not see it
+    plantillas.save(second, "ana", "Otra", "- Todo en rojo.", lambda: None)
     guide = drafts.describe_schema()["report_guide"]
-    assert "Gráficas en verde" in guide and "«Logo, colores y letra»" not in guide.split("## Company report style")[1]
-    assert (contract / "reports" / "guia-de-estilo.md").is_file()
-    with pytest.raises(drafts.DraftError):
-        drafts.save_style("x" * (drafts.STYLE_MAX_CHARS + 1))
-    drafts.save_style("   ")  # empty: back to the template
-    assert drafts.style_guide() == (drafts.style_template(), False)
-    assert not (contract / "reports" / "guia-de-estilo.md").exists()
-    from sofibot_eqz import projects
-
-    assert projects.projects() == {}  # the guide is not a report
+    assert "Gráficas en verde" in guide and "Todo en rojo" not in guide
+    plantillas.use(second)
+    assert "Todo en rojo" in drafts.describe_schema()["report_guide"]
+    assert projects.projects() == {}  # templates are not reports

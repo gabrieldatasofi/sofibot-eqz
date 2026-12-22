@@ -1,17 +1,19 @@
-"""The company's brand on its reports: logo, name and colours (Administración → Estilo de los informes).
+"""The company's brand on its reports: logo, name, colours and font (Administración → Estilo de los informes).
 
-Saved in reports/.marca/ (marca.json and the logo): no data and nothing secret. Read when a report is
-built (html.Report, excel.Workbook), so reports already published take it when they are built again.
-Without a saved brand, Datasofi's.
+Part of each style template (plantillas.py): marca.json, logo.* and letra.* in the template's folder.
+Read when a report is built (html.Report, excel.Workbook) from the template in use, so reports already
+published take it when they are built again. Without a template in use, Datasofi's.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
 import re
 
-from . import config
+from . import plantillas
 
 DATASOFI = ["#2C3968", "#D16B1B", "#279CDB", "#5DAEAB"]  # main, second, third, fourth
 PLACES = {"barra": "En la barra de arriba, en lugar del logo de Datasofi",
@@ -40,8 +42,22 @@ class BrandError(ValueError):
     pass
 
 
+_where: ContextVar[Path | None] = ContextVar("marca_where", default=None)
+
+
 def folder() -> Path:
-    return config.REPORTS_DIR / ".marca"
+    """The template being edited or previewed (using()), otherwise the template in use."""
+    where = _where.get()
+    return where if where is not None else plantillas.active_folder()
+
+
+@contextmanager
+def using(place: Path):
+    token = _where.set(place)
+    try:
+        yield
+    finally:
+        _where.reset(token)
 
 
 def load() -> dict:

@@ -288,6 +288,21 @@ button.link{border:0;background:none;padding:0;color:var(--link);text-decoration
 .sample-head{margin:14px;padding:18px;border-radius:12px;color:#fff;background:linear-gradient(120deg,var(--c1),var(--c2) 160%);display:grid;gap:6px}
 .sample-head span{font-size:12px;opacity:.85}
 .sample-bars{display:flex;align-items:flex-end;gap:14px;height:110px;margin:0 14px 14px;padding:12px;background:#fff;border-radius:12px}.sample-bars i{flex:1;border-radius:4px 4px 0 0}
+.template-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px;margin:18px 0}
+.template-card{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.template-card .sample-bars{height:70px}.template-card .sample-head{padding:12px 14px}
+.template-card.in-use{border:2px solid var(--good)}.template-card .brand-sample{border:0;border-radius:0}
+.template-body{padding:12px 16px 16px}.template-body h3{margin:0 0 4px;font-size:17px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.template-body .actions{flex-wrap:wrap;gap:8px}.template-body form{display:inline}
+.inline-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}
+.merge-row{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}.merge-row legend{font-weight:500;padding:0 6px}
+.answers-inline{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}.answers-inline label{display:flex;align-items:center;gap:6px;font-weight:400}
+.merge-texts{display:grid;grid-template-columns:1fr 1fr;gap:16px}.merge-texts>div{background:var(--soft);border-radius:8px;padding:6px 12px;font-size:14px}
+.swatch{display:inline-block;width:16px;height:16px;border-radius:4px;margin-right:3px;vertical-align:middle}
+.logo-mini{height:24px;max-width:110px;object-fit:contain;vertical-align:middle;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px 6px}
+ul.history{list-style:none;padding:0;margin:0}ul.history li{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+button.link.danger{color:#b42318}
+@media(max-width:700px){.merge-texts{grid-template-columns:1fr}}
 .style-preview{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 20px 12px;max-height:560px;overflow:auto}
 form.network label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4}form.network input{margin-top:3px;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

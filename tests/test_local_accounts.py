@@ -569,28 +569,82 @@ def test_full_access_accounts_are_labelled(local_portal, capsys):
     assert "sofibot.admin:" in listing and listing.count("FULL ACCESS") == 1
 
 
-def test_an_administrator_edits_the_report_style(local_portal):
+def test_an_administrator_manages_style_templates(local_portal):
+    """List, create, edit (guide and brand), save as new, history, use, preview, merge and delete."""
+    import base64
     from urllib.parse import unquote
 
-    from sofibot_eqz import drafts
+    from sofibot_eqz import drafts, marca, plantillas
+    from test_marca import png
 
     local_sign_in(local_portal)
     page = local_portal.get("/admin/estilo").text
-    assert 'href="/admin/estilo" aria-current=page' in page and "plantilla de Datasofi" in page
-    assert "Volver a la plantilla" not in page and "«Logo, colores y letra»" in page
-    assert local_portal.post("/admin/estilo", data={"csrf": "otro", "guia": "# Nada"}).status_code == 403
-    saved = local_portal.post("/admin/estilo", data={"csrf": csrf(page), "accion": "guardar",
-                                                     "guia": "# Estilo\n\n<script>alert(1)</script> **azul**"},
-                              follow_redirects=False)
-    assert saved.status_code == 303 and "Guardado" in unquote(saved.headers["location"])
-    assert drafts.style_guide()[1] and "**azul**" in drafts.style_guide()[0]
-    page = local_portal.get("/admin/estilo").text
-    assert "<script>alert(1)</script>" not in page and "<strong>azul</strong>" in page  # the preview escapes HTML
-    assert "Volver a la plantilla de Datasofi" in page
-    too_long = local_portal.post("/admin/estilo", data={"csrf": csrf(page), "guia": "x" * (drafts.STYLE_MAX_CHARS + 1)})
-    assert too_long.status_code == 400 and "No se ha guardado" in too_long.text and "x" * 100 in too_long.text
-    local_portal.post("/admin/estilo", data={"csrf": csrf(page), "accion": "plantilla", "guia": "# Otra"})
-    assert drafts.style_guide() == (drafts.style_template(), False)
+    assert 'href="/admin/estilo" aria-current=page' in page and "Plantilla de Datasofi" in page and "En uso" in page
+    datasofi = plantillas.active_id()
+    assert local_portal.post("/admin/estilo/nueva", data={"csrf": "otro", "nombre": "X"}).status_code == 403
+    created = local_portal.post("/admin/estilo/nueva", data={"csrf": csrf(page), "nombre": "Ejemplo 2027", "desde": ""},
+                                follow_redirects=False)
+    new = created.headers["location"].split("/admin/estilo/")[1].split("?")[0]
+    assert plantillas.info(new)["nombre"] == "Ejemplo 2027" and plantillas.active_id() == datasofi
+    editor = local_portal.get(f"/admin/estilo/{new}").text
+    assert "Guardar como plantilla nueva" in editor and "Todavía no hay versiones anteriores" in editor
+    fields = {"csrf": csrf(editor), "accion": "guardar", "plantilla": "Ejemplo 2027", "empresa": "Ejemplo S.A.",
+              "lugar": "cabecera", "letra": "georgia", "guia": "## Textos\n\n<script>alert(1)</script> **azul**",
+              "logo": "data:image/png;base64," + base64.b64encode(png()).decode(),
+              **{f"color{i}": c for i, c in enumerate(["#112233", "#445566", "#778899", "#AABBCC"], 1)}}
+    saved = local_portal.post(f"/admin/estilo/{new}", data=fields, follow_redirects=False)
+    assert saved.status_code == 303 and "No está en uso" in unquote(saved.headers["location"])
+    editor = local_portal.get(f"/admin/estilo/{new}").text
+    assert "<script>alert(1)</script>" not in editor and "<strong>azul</strong>" in editor and "Recuperar" in editor
+    assert local_portal.get(f"/admin/estilo/{new}/logo").content == png()
+    with marca.using(plantillas.folder(new)):
+        assert marca.load()["letra"] == "georgia" and marca.load()["colores"][0] == "#112233"
+    assert marca.load()["colores"] == marca.DATASOFI  # the template in use did not change
+    # A refused change leaves everything as it was and keeps what was typed
+    wrong = local_portal.post(f"/admin/estilo/{new}", data={**fields, "guia": "Otra guía", "logo": "data:image/svg+xml;base64,PHN2Zz4="})
+    assert wrong.status_code == 400 and "No se ha guardado" in wrong.text and "Otra guía" in wrong.text
+    assert "azul" in plantillas.guide(new) and len(plantillas.history(new)) == 1
+    # Save as new: the original stays
+    copy = local_portal.post(f"/admin/estilo/{new}", data={**fields, "accion": "nueva", "guia": "## Textos\n\nCopia", "logo": ""},
+                             follow_redirects=False)
+    copy_id = copy.headers["location"].split("/admin/estilo/")[1].split("?")[0]
+    assert copy_id != new and "Copia" in plantillas.guide(copy_id) and "azul" in plantillas.guide(new)
+    assert plantillas.info(copy_id)["nombre"] == "Ejemplo 2027 (nueva)" and brand_logo(copy_id)
+    # Preview with invented data, in the template's brand
+    preview = local_portal.get(f"/admin/estilo/{new}/vista-previa/")
+    assert preview.status_code == 200 and "Datos inventados" in preview.text and "#112233" in preview.text
+    assert local_portal.get(f"/admin/estilo/{new}/vista-previa/assets/marca.png").content == png()
+    assert local_portal.get(f"/admin/estilo/{new}/vista-previa/../plantilla.json").status_code == 404
+    # History: bring back the first version
+    version = plantillas.history(new)[0]["version"]
+    local_portal.post(f"/admin/estilo/{new}/recuperar", data={"csrf": csrf(editor), "version": version})
+    assert plantillas.guide(new) == drafts.style_template() and len(plantillas.history(new)) == 2
+    # Use it, merge, delete
+    local_portal.post(f"/admin/estilo/{new}/usar", data={"csrf": csrf(editor)})
+    assert plantillas.active_id() == new and marca.load()["colores"] == marca.DATASOFI  # the version brought back
+    assert "No se ha borrado" in unquote(local_portal.post(f"/admin/estilo/{new}/borrar", data={"csrf": csrf(editor)},
+                                                           follow_redirects=False).headers["location"])
+    plan = local_portal.get(f"/admin/estilo/mezclar?a={datasofi}&b={copy_id}").text
+    assert "Crear la plantilla mezclada" in plan and "Textos" in plan
+    sections = plantillas.merge_plan(datasofi, copy_id)
+    textos = next(i for i, s in enumerate(sections) if s["titulo"] == "Textos")
+    merged = local_portal.post("/admin/estilo/mezclar", data={"csrf": csrf(plan), "a": datasofi, "b": copy_id, "nombre": "Mezcla",
+                                                              f"s{textos}": "b", "colores": "b", "letra": "a", "logo": "b"},
+                               follow_redirects=False)
+    merged_id = merged.headers["location"].split("/admin/estilo/")[1].split("?")[0]
+    merged_guide = plantillas.guide(merged_id)
+    assert "Copia" in merged_guide and "## Colores" in merged_guide and "Todo en español" not in merged_guide
+    with marca.using(plantillas.folder(merged_id)):
+        assert marca.load()["colores"][0] == "#112233" and marca.load()["letra"] == "roboto" and marca.logo() is not None
+    local_portal.post(f"/admin/estilo/{copy_id}/borrar", data={"csrf": csrf(plan)})
+    assert not plantillas.exists(copy_id)
+
+
+def brand_logo(template_id: str) -> bool:
+    from sofibot_eqz import marca, plantillas
+
+    with marca.using(plantillas.folder(template_id)):
+        return marca.logo() is not None
 
 
 def test_each_author_adds_personal_notes_to_the_company_style(local_portal):
@@ -609,45 +663,9 @@ def test_each_author_adds_personal_notes_to_the_company_style(local_portal):
     mine, theirs = drafts.report_guide("sofibot.admin"), drafts.report_guide("otra.persona")
     assert mine.index("## Company report style") < mine.index("## The author's personal notes") < mine.index("Nombres largos")
     assert "Nombres largos" not in theirs and "personal notes" not in theirs
-    assert drafts.style_guide() == (drafts.style_template(), False)  # the company style did not change
+    assert drafts.style_guide() == (drafts.style_template(), "")  # the company style did not change
     assert "sofibot.admin" not in str(drafts.notes_file("sofibot.admin"))
     too_long = local_portal.post("/perfil/notas", data={"csrf": csrf(page), "notas": "x" * (drafts.NOTES_MAX_CHARS + 1)})
     assert too_long.status_code == 400 and "No se han guardado" in too_long.text
     local_portal.post("/perfil/notas", data={"csrf": csrf(page), "notas": ""})
     assert drafts.personal_notes("sofibot.admin") == ""
-
-
-def test_an_administrator_uploads_the_logo(local_portal):
-    import base64
-    from urllib.parse import unquote
-
-
-    from sofibot_eqz import marca
-    from test_marca import png
-
-    local_sign_in(local_portal)
-    page = local_portal.get("/admin/estilo").text
-    assert 'action="/admin/marca"' in page and "Volver a la marca de Datasofi" not in page
-    data = "data:image/png;base64," + base64.b64encode(png()).decode()
-    saved = local_portal.post("/admin/marca", data={"csrf": csrf(page), "accion": "guardar", "nombre": "Ejemplo",
-                                                    "lugar": "cabecera", "logo": data, "color1": "#112233",
-                                                    "color2": "#445566", "color3": "#778899", "color4": "#AABBCC"},
-                              follow_redirects=False)
-    assert saved.status_code == 303 and "Guardado" in unquote(saved.headers["location"])
-    assert marca.load()["lugar"] == "cabecera" and marca.logo() is not None
-    page = local_portal.get("/admin/estilo").text
-    assert "data:image/png;base64," in page and "Volver a la marca de Datasofi" in page
-    wrong = local_portal.post("/admin/marca", data={"csrf": csrf(page), "lugar": "barra", "logo": "data:image/svg+xml;base64,PHN2Zz4=",
-                                                    **{f"color{i}": "#000000" for i in range(1, 5)}}, follow_redirects=False)
-    assert "No se ha guardado" in unquote(wrong.headers["location"])
-    font = "data:font/woff2;base64," + base64.b64encode(b"wOF2" + b"\x00" * 50).decode()
-    local_portal.post("/admin/marca", data={"csrf": csrf(page), "lugar": "barra", "letra": "propia", "fichero_letra": font,
-                                            **{f"color{i}": "#000000" for i in range(1, 5)}})
-    assert marca.load()["letra"] == "propia" and "data:font/woff2;base64," in local_portal.get("/admin/estilo").text
-    no_file = local_portal.post("/admin/marca", data={"csrf": csrf(page), "accion": "restaurar"}, follow_redirects=False)
-    assert no_file.status_code == 303 and marca.font_file() is None
-    refused = local_portal.post("/admin/marca", data={"csrf": csrf(page), "lugar": "barra", "letra": "propia",
-                                                      **{f"color{i}": "#000000" for i in range(1, 5)}}, follow_redirects=False)
-    assert "sube su fichero" in unquote(refused.headers["location"])
-    local_portal.post("/admin/marca", data={"csrf": csrf(page), "accion": "restaurar"})
-    assert not marca.custom()

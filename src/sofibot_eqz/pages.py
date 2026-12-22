@@ -146,9 +146,9 @@ def my_notes(request: Request, who, text: str | None = None, message: str = "") 
     """Each author's own notes for the AI, added to the company's report style (drafts.report_guide)."""
     from .admin import render_markdown
 
-    style, custom = drafts.style_guide()
+    style, template = drafts.style_guide()
     text = drafts.personal_notes(who.email) if text is None else text
-    company = ui.fold("Ver la guía de estilo de la empresa" + ("" if custom else " (plantilla de Datasofi)"),
+    company = ui.fold("Ver la guía de estilo de la empresa" + (f" ({template})" if template else " (plantilla de Datasofi)"),
                       f'<div class="doc">{render_markdown(escape(style, quote=False))}</div>', name="book", id="guia-empresa")
     return f"""<section class="panel" id="notas"><h2>Mis notas para los informes</h2>
 <p>Tu IA sigue la <b>guía de estilo de la empresa</b> en todos los informes. Aquí puedes añadir tus propias notas, que
