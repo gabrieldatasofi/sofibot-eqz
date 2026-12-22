@@ -216,7 +216,8 @@ Cómo funciona (especificación de autorización de MCP, OAuth 2.1):
 `mcp-server/sofibot_informes_mcp.py` presenta la API como herramientas MCP (`describe_schema`,
 `list_reports`, `list_drafts`, `create_draft`, `read_file`, `write_file`, `check_draft`,
 `submit_draft`, `draft_status`, `delete_draft`) para Claude Code, Claude Desktop, Codex u
-otros clientes. Se instala en el equipo del autor, no en el servidor. La forma más sencilla
+otros clientes. `draft_status` incluye `reviewer_view`: la configuración que el revisor guardó
+en la barra de Revisión, sin los valores de los filtros. Se instala en el equipo del autor, no en el servidor. La forma más sencilla
 es la página **Conectar tu IA** del portal: descarga `sofibot-conectar.zip` con
 `sofibot-mcp.exe` (los dos conectores en un programa de Windows, sin Python). Con doble clic,
 el programa inicia sesión, comprueba los roles y configura Claude Desktop, Claude Code y

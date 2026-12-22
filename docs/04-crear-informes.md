@@ -368,6 +368,16 @@ gráfica. Para cambiar la vista de un informe publicado hay que volver a pasar p
 Las vistas previas generadas antes de esta versión no tienen la barra: pulsa **Regenerar vista
 previa**.
 
+La flecha **»** de arriba a la izquierda oculta la barra; la pestaña **« Configurar** del borde
+derecho la vuelve a abrir.
+
+La IA que escribe el código ve la configuración guardada en el estado del borrador
+(`draft_status`, campo `reviewer_view`), igual que ve el comentario de un rechazo: el tipo, el
+tamaño y lo oculto de cada gráfica, tabla e indicador, por posición en la página. **Nunca ve los
+valores de los filtros** (un año o una tienda ya son datos): solo que un filtro tiene un valor al
+abrir. Como la configuración va por posición, si la IA cambia el orden de las gráficas o las
+tablas avisa de que hay que revisarla.
+
 Un administrador decide qué opciones de la barra pueden tocar los revisores, en **Informes →
 Estilo de los informes → Quién puede qué → Barra de configuración de Revisión**: tipo de gráfica,
 ocultar o mostrar, alto y ancho completo, ancho de las etiquetas y filtros al abrir. Por defecto

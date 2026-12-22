@@ -479,7 +479,8 @@ def submit_draft(slug: str) -> dict:
 
 @server.tool(annotations=READ)
 def draft_status(slug: str) -> dict:
-    """Status of a draft, who did what and, if rejected, the reviewer's comment."""
+    """Status of a draft, who did what and, if rejected, the reviewer's comment. reviewer_view: how the
+    reviewer set up the page in Revisión (chart types, sizes, what is hidden), applied when it is published."""
     who = caller()
     return run(drafts.draft_status, slug, tables(who))
 

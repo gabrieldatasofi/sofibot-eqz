@@ -33,7 +33,10 @@ Keep this guide in sync with docs/04-crear-informes.md and the `nuevo-informe` s
 6. **Submit** with `submit_draft` only when the user asks. First tell them which Sofibot account it
    will be sent as (`connected_as`, in the answer of `describe_schema`). A reviewer reads the code,
    builds a preview and publishes it, or rejects it with a comment. `draft_status` shows
-   the status, who did what and, if rejected, the comment. If the preview fails, ask for
+   the status, who did what and, if rejected, the comment. `reviewer_view` says how the
+   reviewer set up the page in Revisión (chart types, sizes, what is hidden; never the filter
+   values): it is applied by position, so keep the order of the charts and tables, and if you
+   change it, tell the user the reviewer must check that configuration. If the preview fails, ask for
    the error **without data values** (Python traceback, SQL Server error number) and fix
    the draft; any change sends it back to "draft", to submit again.
 

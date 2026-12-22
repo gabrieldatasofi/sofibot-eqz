@@ -96,7 +96,8 @@ def submit_draft(slug: str) -> dict:
 
 @mcp.tool(annotations=READ)
 def draft_status(slug: str) -> dict:
-    """Status of a draft, who did what and, if rejected, the reviewer's comment."""
+    """Status of a draft, who did what and, if rejected, the reviewer's comment. reviewer_view: how the
+    reviewer set up the page in Revisión (chart types, sizes, what is hidden), applied when it is published."""
     return call("GET", f"drafts/{quote(slug, safe='')}")
 
 

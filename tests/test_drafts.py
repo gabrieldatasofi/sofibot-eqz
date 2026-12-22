@@ -413,3 +413,19 @@ def test_an_administrator_decides_what_the_bar_may_change(contract):
     kept = vista.restrict(new, old, allowed)
     assert kept["graficas"]["chart-0"] == {"tipo": "line", "oculta": True, "alto": 500}
     assert "chart-1" not in kept.get("graficas", {}) and "tablas" not in kept and kept["filtros"] == {"0": ["2"]}
+
+
+def test_the_ai_sees_the_reviewers_view_but_never_the_filter_values(contract):
+    from sofibot_eqz import vista
+
+    words = vista.for_the_ai({"graficas": {"chart-0": {"tipo": "hbar", "alto": 500}, "chart-1": {"oculta": True}},
+                              "tablas": {"table-2": {"oculta": True}}, "filtros": {"0": ["2025"]}})
+    text = "\n".join(words)
+    assert "Elemento 1 (una gráfica): barras horizontales, alto 500 px" in text and "Elemento 3 (una tabla): oculta" in text
+    assert "Filtro 1" in text and "2025" not in text  # a starting value is client data
+    assert vista.for_the_ai({}) == []
+    drafts.create_draft("ventas", "Ventas", "gold.month_store", actor="laura@eqz.test")
+    assert drafts.draft_status("ventas")["reviewer_view"] == []
+    from sofibot_eqz import config
+    vista.save(config.DRAFTS_DIR / "ventas", {"indicadores": {"oculta": True}})
+    assert "Indicadores (KPI): ocultos" in drafts.draft_status("ventas")["reviewer_view"]

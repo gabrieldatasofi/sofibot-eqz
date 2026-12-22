@@ -387,7 +387,7 @@ def _summary(path: Path) -> dict:
         manifest = {}
     return {"slug": path.name, "name": manifest.get("name", ""), "description": manifest.get("description", ""),
             "tables": manifest.get("tables", []), **_read_status(path), "files": _code_files(path),
-            "has_preview": preview_dir(path.name) is not None}
+            "has_preview": preview_dir(path.name) is not None, "reviewer_view": vista.for_the_ai(vista.read(path))}
 
 
 def list_drafts(tables: set[str] | None = None) -> list[dict]:

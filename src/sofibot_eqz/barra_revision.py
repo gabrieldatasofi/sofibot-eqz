@@ -10,6 +10,9 @@ CSS = """
   box-shadow:-8px 0 24px rgba(28,39,72,.12);font:14px/1.45 Roboto,Arial,sans-serif;color:#26314d;display:flex;flex-direction:column}
 #sofibot-barra[data-closed]{transform:translateX(100%)}
 #sofibot-barra header{padding:14px 16px;border-bottom:1px solid #dfe5ee;background:#f5f7fa}
+#sofibot-barra header{display:flex;gap:10px;align-items:flex-start}
+#sofibot-barra .plegar{flex:none;width:30px;height:30px;border:1px solid #c5cedc;border-radius:6px;background:#fff;color:#2C3968;
+  font:700 16px/1 Roboto,Arial,sans-serif;cursor:pointer}#sofibot-barra .plegar:hover{background:#eef2f8}
 #sofibot-barra header b{display:block;font-size:15px;color:#1d2748}#sofibot-barra header p{margin:4px 0 0;font-size:12px;color:#5c6880}
 #sofibot-barra .body{overflow:auto;padding:6px 16px 16px;flex:1}
 #sofibot-barra h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#5c6880;margin:16px 0 6px}
@@ -35,7 +38,7 @@ const may=option=>(setup.permitido||{})[option]!==false;  // what an administrat
 const v=view();  // the view the page applies (html.py), replaced by the saved one
 Object.keys(v).forEach(k=>delete v[k]);Object.assign(v,JSON.parse(JSON.stringify(setup.vista||{})));
 const bar=document.createElement('aside');bar.id='sofibot-barra';bar.setAttribute('aria-label','Configuración del informe');
-const open=document.createElement('button');open.id='sofibot-barra-abrir';open.type='button';open.textContent='Configurar';open.hidden=true;
+const open=document.createElement('button');open.id='sofibot-barra-abrir';open.type='button';open.textContent='« Configurar';open.title='Mostrar la barra de configuración';open.hidden=true;
 document.body.append(bar,open);document.body.classList.add('sofibot-con-barra');
 const el=(tag,attrs={},...children)=>{const node=document.createElement(tag);Object.entries(attrs).forEach(([k,val])=>{
   if(k==='on')Object.entries(val).forEach(([e,f])=>node.addEventListener(e,f));else if(k in node)node[k]=val;else node.setAttribute(k,val);});
@@ -95,13 +98,13 @@ const reset=el('button',{type:'button',on:{click:()=>{Object.keys(v).forEach(k=>
   document.querySelectorAll('[data-filter]').forEach(s=>{s.value=s.dataset.all??'';});
   document.querySelectorAll('.chart').forEach(c=>{c.style.height='';delete c.dataset.labelWidth;});
   location.reload();}}},'Volver a como lo dejó el código');
-const close=el('button',{type:'button',on:{click:()=>{bar.dataset.closed='';open.hidden=false;document.body.classList.remove('sofibot-con-barra');
-  document.querySelectorAll('.chart').forEach(c=>{if(c.data)Plotly.Plots.resize(c);});}}},'Ocultar la barra');
+const close=el('button',{type:'button',className:'plegar',title:'Ocultar la barra',
+  'aria-label':'Ocultar la barra',on:{click:()=>{bar.dataset.closed='';open.hidden=false;document.body.classList.remove('sofibot-con-barra');
+  document.querySelectorAll('.chart').forEach(c=>{if(c.data)Plotly.Plots.resize(c);});}}},'»');
 open.addEventListener('click',()=>{delete bar.dataset.closed;open.hidden=true;document.body.classList.add('sofibot-con-barra');
   document.querySelectorAll('.chart').forEach(c=>{if(c.data)Plotly.Plots.resize(c);});});
-bar.append(el('header',{},el('b',{},'Configurar el informe'),
-  el('p',{},'Solo en Revisión. Lo que guardes se aplica al publicar; el informe publicado no tiene esta barra.')),
-  body,el('footer',{},said,save,reset,close));
+bar.append(el('header',{},close,el('div',{},el('b',{},'Configurar el informe'),el('p',{},'Solo en Revisión. Lo que guardes se aplica al publicar; el informe publicado no tiene esta barra.'))),
+  body,el('footer',{},said,save,reset));
 if(!body.children.length)body.append(el('p',{className:'said'},'Un administrador no permite cambiar nada de la vista (Informes → Estilo → Quién puede qué).'));
 applyView();
 });"""

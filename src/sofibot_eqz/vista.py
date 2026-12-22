@@ -131,3 +131,39 @@ def restrict(new: dict, old: dict, allowed: dict[str, bool]) -> dict:
                 if key in old:
                     result[key] = old[key]
     return clean(result)
+
+
+TYPE_NAMES = {"bar": "barras verticales", "hbar": "barras horizontales", "line": "líneas"}
+
+
+def for_the_ai(data: dict) -> list[str]:
+    """The reviewer's view in words for the AI that writes the code (draft_status). Never the values of
+    the filters: a starting value (a year, a store) is client data; only that a filter has one."""
+    data = clean(data)
+    lines = []
+    number = lambda key: int(key.split("-")[1]) + 1  # chart-N / table-N: the N-th thing the code adds (html.py)
+    for key, item in sorted(data.get("graficas", {}).items(), key=lambda pair: number(pair[0])):
+        said = []
+        if item.get("oculta"):
+            said.append("oculta")
+        if item.get("tipo"):
+            said.append(TYPE_NAMES[item["tipo"]])
+        if item.get("ancho"):
+            said.append("ancho completo")
+        if item.get("alto"):
+            said.append(f"alto {item['alto']} px")
+        if item.get("etiquetas"):
+            said.append(f"etiquetas de {item['etiquetas']} caracteres por línea")
+        if said:
+            lines.append(f"Elemento {number(key)} (una gráfica): " + ", ".join(said))
+    for key, item in sorted(data.get("tablas", {}).items(), key=lambda pair: number(pair[0])):
+        if item.get("oculta"):
+            lines.append(f"Elemento {number(key)} (una tabla): oculta")
+    if data.get("indicadores", {}).get("oculta"):
+        lines.append("Indicadores (KPI): ocultos")
+    for key in sorted(data.get("filtros", {}), key=int):
+        lines.append(f"Filtro {int(key) + 1}: el revisor eligió con qué valor se abre (el valor no se muestra)")
+    if lines:
+        lines.insert(0, "Elemento N = lo N-ésimo que añade el código (gráficas, tablas y notas, en orden). "
+                        "Si cambias ese orden o añades o quitas elementos, díselo al revisor: tendrá que revisar esta configuración.")
+    return lines
