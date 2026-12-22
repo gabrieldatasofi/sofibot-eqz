@@ -318,9 +318,10 @@ def editor(request: Request, template_id: str, message: str = "", typed: dict | 
 {ui.head(template["nombre"], ("<b>En uso</b> en todos los informes." if template["en_uso"] else "Guardada, sin usar.")
          + f" Cambiada el {when(template['cambiada'])}" + (f" por {escape(template['por'])}." if template["por"] else "."), "report")}
 <style>{font_face(template_id, brand)}</style>
-<div class="actions"><a class="button" href="/admin/estilo/{template_id}/vista-previa/" target="_blank" rel="noopener">Ver la vista previa</a>{use}</div>
+<div class="actions"><button form="marca" name="accion" value="vista" formtarget="_blank">Guardar y ver la vista previa</button>{use}</div>
 <div class="preview-note"><p><b>Qué muestra la vista previa.</b> Un informe de ejemplo, siempre el mismo y con datos inventados,
-con el <b>logo, los colores y la letra</b> guardados en esta plantilla. Guarda antes los cambios: la vista previa usa lo guardado.</p>
+con el <b>logo, los colores y la letra</b> de esta plantilla. «Guardar y ver la vista previa» guarda primero lo que hayas
+cambiado y la abre en otra pestaña.</p>
 <p><b>Lo que dice la guía</b> (qué gráficas lleva, en qué orden, los textos, los números) no se ve aquí: solo lo aplica la IA
 cuando escribe un informe. Para verlo, pon esta plantilla en uso con «Usar en los informes» y pide a tu IA, desde Sofibot,
 un informe de prueba, por ejemplo: «Crea un borrador de informe de ventas siguiendo la guía de estilo». Revísalo en
@@ -360,7 +361,8 @@ página y en qué orden, formato de los números, hojas del Excel.</li>
 </div></div></section>
 {ui.outcome(message)}
 <div class="actions"><button class="primary" name="accion" value="guardar">Guardar</button>
-<button name="accion" value="nueva">Guardar como plantilla nueva</button></div></form>
+<button name="accion" value="nueva">Guardar como plantilla nueva</button>
+<button name="accion" value="vista" formtarget="_blank">Guardar y ver la vista previa</button></div></form>
 <section class="panel" id="historial"><h2>Historial</h2>
 <p class="meta">Cada vez que guardas, la versión anterior queda aquí. Recuperar una no borra nada: la actual pasa al historial.</p>
 {history}</section>{EDITOR_SCRIPT}"""
@@ -433,6 +435,8 @@ async def save_template(template_id: str, request: Request):
         log.warning("Cannot save the style template: %s", exc)
         return editor(request, template_id, "No se ha guardado: no se puede escribir en la carpeta reports/ del servidor.", status=500)
     record(who.email, "Plantilla de estilo guardada", name)
+    if value("accion") == "vista":  # opened in another tab: show the preview of what was just saved
+        return RedirectResponse(f"/admin/estilo/{saved}/vista-previa/", 303)
     return go(f"/admin/estilo/{saved}", message)
 
 

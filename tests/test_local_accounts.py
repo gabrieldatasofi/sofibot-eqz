@@ -611,14 +611,20 @@ def test_an_administrator_manages_style_templates(local_portal):
     assert copy_id != new and "Copia" in plantillas.guide(copy_id) and "azul" in plantillas.guide(new)
     assert plantillas.info(copy_id)["nombre"] == "Ejemplo 2027 (nueva)" and brand_logo(copy_id)
     # Preview with invented data, in the template's brand
+    shown = local_portal.post(f"/admin/estilo/{new}", data={**fields, "accion": "vista", "logo": "", "color1": "#123456"},
+                              follow_redirects=False)
+    assert shown.headers["location"] == f"/admin/estilo/{new}/vista-previa/"
+    assert "#123456" in local_portal.get(shown.headers["location"]).text  # saved first, then the preview is rebuilt
+    local_portal.post(f"/admin/estilo/{new}", data={**fields, "logo": ""})
     preview = local_portal.get(f"/admin/estilo/{new}/vista-previa/")
     assert preview.status_code == 200 and "Datos inventados" in preview.text and "#112233" in preview.text
     assert local_portal.get(f"/admin/estilo/{new}/vista-previa/assets/marca.png").content == png()
     assert local_portal.get(f"/admin/estilo/{new}/vista-previa/../plantilla.json").status_code == 404
     # History: bring back the first version
-    version = plantillas.history(new)[0]["version"]
+    before = len(plantillas.history(new))
+    version = plantillas.history(new)[-1]["version"]  # the oldest: as it was created
     local_portal.post(f"/admin/estilo/{new}/recuperar", data={"csrf": csrf(editor), "version": version})
-    assert plantillas.guide(new) == drafts.style_template() and len(plantillas.history(new)) == 2
+    assert plantillas.guide(new) == drafts.style_template() and len(plantillas.history(new)) == before + 1
     # Use it, merge, delete
     local_portal.post(f"/admin/estilo/{new}/usar", data={"csrf": csrf(editor)})
     assert plantillas.active_id() == new and marca.load()["colores"] == marca.DATASOFI  # the version brought back
