@@ -194,7 +194,11 @@ conexión y su propio login, en .env.consultas.</p>
 <div class="actions"><a class="button primary" href="/admin/sqlserver">Configurar la conexión</a>
 <a class="button" href="/admin?comprobar=1#sql" data-wait="{WAIT}">Comprobar la conexión</a>
 <form method="post" action="/admin/esquema" style="margin:0" data-wait="Leyendo las tablas Gold de SQL Server…"><input type="hidden" name="csrf" value="{{csrf}}">
-<button>Volver a leer las tablas Gold</button></form></div>{result}
+<button>Volver a leer las tablas Gold</button></form></div>
+<p class="meta why"><b>¿Por qué leer las tablas Gold?</b> Sofibot guarda la lista de tablas y vistas Gold con sus columnas
+y descripciones (nunca filas ni datos). Con esa lista se dan los permisos de lectura y es lo único que ve la IA para escribir
+informes. No se actualiza sola: vuelve a leerla cuando se añada, quite o cambie una tabla, una columna o una descripción en
+SQL Server, o las novedades no aparecerán.</p>{result}
 <h3>Tablas Gold leídas</h3>{schema_html}"""
 
 
@@ -667,7 +671,8 @@ def first_steps() -> list[dict]:
          "action": ("/admin/sqlserver", "Configurar la conexión")},
         {"key": "contrato", "icon": "table", "title": "Leer las tablas Gold", "done": has_contract,
          "text": "Sofibot lee de SQL Server la estructura de las tablas Gold (nombres, columnas y descripciones, nunca "
-                 "filas). Es lo único que ven los asistentes de IA.",
+                 "filas). Con ella se dan los permisos de lectura y es lo único que ven los asistentes de IA. No se "
+                 "actualiza sola: vuelve a leerla cuando cambien las tablas en SQL Server.",
          "form": ("/admin/esquema", "Leer las tablas Gold" if not has_contract else "Volver a leerlas",
                   "Leyendo las tablas Gold de SQL Server…"), "needs": None if sql_ready else "sql"},
         {"key": "permisos", "icon": "lock", "title": "Crear los permisos de lectura de tablas", "done": bool(roles_with_tables),
