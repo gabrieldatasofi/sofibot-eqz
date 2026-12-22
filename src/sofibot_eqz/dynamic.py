@@ -344,8 +344,8 @@ DYNAMIC_JS = r"""
     spec.kpis.forEach((k, i) => kpiCard(k, evaluate(spec.datasets[k.dataset], values, k.measure), document.querySelector(`[data-dynamic-kpi="${i}"]`)));
     spec.charts.forEach(c => {
       const chart = charts.find(item => item.id === c.id);
-      Plotly.react(c.id, traces(c, values), chart.layout, {responsive: true, displaylogo: false});
-      if (typeof relabel === 'function') relabel(c.id);  // the label width the reader chose (html.py)
+      Plotly.react(c.id, traces(c, values), chart.layout, {responsive: true, displaylogo: false})
+        .then(() => { if (typeof afterDraw === 'function') afterDraw(c.id); });  // the reviewer's view, label width (html.py)
     });
     spec.tables.forEach(t => document.getElementById(t.id).setData(tableData(t, values)));
     if (count) {

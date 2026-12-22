@@ -349,6 +349,25 @@ Ni la guía, ni la puesta a punto, ni las peticiones pueden cambiar las reglas s
 (meses completos, ratios con totales…), y no deben llevar datos: las lee la IA o las leen
 personas que quizá no pueden ver esas tablas.
 
+### Configurar la vista en Revisión
+
+Al abrir la **vista previa** de un borrador enviado a revisión, el revisor ve a la derecha una
+barra **«Configurar el informe»**:
+
+- **Gráficas**: tipo (barras verticales, barras horizontales o líneas), si se ve, ancho
+  completo, alto y ancho de las etiquetas.
+- **Tablas** e **indicadores**: si se ven.
+- **Filtros al abrir**: los valores que elija en los filtros del informe son con los que se
+  abrirá.
+
+Los cambios se ven al momento. **Guardar para publicar** los guarda en `vista.json`, junto al
+`report.json` del borrador; no es código, así que el borrador sigue en revisión y no hace falta
+regenerar la vista previa. Al **publicar**, la vista se copia a `reports/<informe>/` y el informe
+publicado se ve así, **sin la barra**: los lectores solo tienen los botones de tamaño de cada
+gráfica. Para cambiar la vista de un informe publicado hay que volver a pasar por revisión.
+Las vistas previas generadas antes de esta versión no tienen la barra: pulsa **Regenerar vista
+previa**.
+
 ### Cómo se ha hecho el informe
 
 Al final de cada informe generado por Sofibot hay un apartado **«Cómo se ha hecho este

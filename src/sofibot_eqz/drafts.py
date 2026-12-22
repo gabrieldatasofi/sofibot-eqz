@@ -39,7 +39,7 @@ import shutil
 import sqlite3
 import threading
 
-from . import config, marca, projects
+from . import config, marca, projects, vista
 from .db import referenced_tables
 
 FILE_NAME = re.compile(r"report\.json|[a-z_][a-z0-9_]*\.py")
@@ -398,11 +398,12 @@ def list_drafts(tables: set[str] | None = None) -> list[dict]:
             and _allows(tables, _declared(path))]
 
 
-def _sign_preview(preview: Path, actor: str) -> None:
-    """The preview becomes the published report: its "how it was made" says who published it."""
+def _sign_preview(preview: Path, actor: str, saved_view: dict | None = None) -> None:
+    """The preview becomes the published report: its "how it was made" says who published it, and it
+    shows the view the reviewer saved after building it (vista.py)."""
     import html as markup
 
-    from .html import PENDING_MARK
+    from .html import PENDING_MARK, _json_for_script
 
     page = preview / "index.html"
     try:
@@ -410,11 +411,35 @@ def _sign_preview(preview: Path, actor: str) -> None:
     except OSError:
         return
     start = text.find(f"<dd{PENDING_MARK}>")
-    if start < 0:
-        return
-    end = text.find("</dd>", start)
-    signed = f"{actor or 'Sofibot'} · {datetime.now().astimezone():%d/%m/%Y %H:%M}"
-    page.write_text(text[:start] + f"<dd>{markup.escape(signed)}" + text[end:], encoding="utf-8")
+    if start >= 0:
+        end = text.find("</dd>", start)
+        signed = f"{actor or 'Sofibot'} · {datetime.now().astimezone():%d/%m/%Y %H:%M}"
+        text = text[:start] + f"<dd>{markup.escape(signed)}" + text[end:]
+    opening = '<script type="application/json" id="sofibot-vista">'
+    start = text.find(opening)
+    if start >= 0:
+        end = text.find("</script>", start)
+        text = text[:start + len(opening)] + _json_for_script(saved_view or {}) + text[end:]
+    page.write_text(text, encoding="utf-8")
+
+
+def save_view(slug: str, data, actor: str = "", tables: set[str] | None = None) -> dict:
+    """The reviewer's view of a submitted draft (the bar of the preview in Revisión). Not code: the draft
+    stays submitted and its preview stays; publishing applies it."""
+    path = _draft(slug, tables)
+    with _lock:
+        if _read_status(path).get("status") != "submitted":
+            raise DraftError("Solo se configura la vista de un borrador enviado a revisión", 409)
+        try:
+            saved = vista.save(path, data)
+        except ValueError as exc:
+            raise DraftError(str(exc)) from exc
+        record(actor, "configurar vista", slug)
+    return saved
+
+
+def read_view(slug: str, tables: set[str] | None = None) -> dict:
+    return vista.read(_draft(slug, tables))
 
 
 def making_of(slug: str, manifest: dict) -> dict:
@@ -475,6 +500,8 @@ def create_draft(slug: str, name: str = "", table: str = "", description: str = 
             for source in [published / "report.json", *published.glob("*.py")]:
                 if FILE_NAME.fullmatch(source.name):
                     shutil.copyfile(source, target / source.name)
+            if (published / vista.FILE).is_file():  # how the reviewer left it
+                shutil.copyfile(published / vista.FILE, target / vista.FILE)
         else:
             if published is not None:
                 raise DraftError(f"A published report is called '{slug}': use from_report to edit it, or another slug", 409)
@@ -706,10 +733,15 @@ def publish(slug: str, force: bool = False, actor: str = "", tables: set[str] | 
             target.mkdir(parents=True, exist_ok=True)
             for name in _code_files(path):
                 shutil.copyfile(path / name, target / name)
+        saved_view = vista.read(path)  # the reviewer's view (Revisión): not code, so not part of the approval
+        if saved_view:
+            vista.save(target, saved_view)
+        else:
+            (target / vista.FILE).unlink(missing_ok=True)
         _approve(slug, actor)
         preview = preview_dir(slug)
         if preview is not None:
-            _sign_preview(preview, actor)
+            _sign_preview(preview, actor, saved_view)
             projects.replace(preview, config.OUTPUT_DIR / slug)
         _write_status(path, "published", published_at=_now(), published_by=actor)
         record(actor, "publicar", slug, "con la vista previa" if preview else "sin vista previa")

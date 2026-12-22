@@ -14,10 +14,10 @@ import secrets
 from urllib.parse import parse_qs, quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import access, auth, drafts, projects, ui
+from . import access, auth, barra_revision, drafts, projects, ui
 from .identity import ROLE_REVIEWER, Identity, from_session
 
 log = logging.getLogger("sofibot")
@@ -225,7 +225,34 @@ def preview_file(slug: str, file_path: str, request: Request):
         target = target / "index.html"
     if not target.is_relative_to(folder) or not target.is_file():
         raise HTTPException(404, "Not found")
+    if target == folder / "index.html" and drafts.draft_status(slug, tables)["status"] == "submitted":
+        # The reviewer's configuration bar (barra_revision.py): only in this copy of the page
+        page = barra_revision.inject(target.read_text(encoding="utf-8"), drafts.read_view(slug, tables),
+                                     f"/revision/{quote(slug, safe='')}/vista", csrf_token(request))
+        return HTMLResponse(page, headers={"Cache-Control": "private, no-store"})
     return FileResponse(target, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/{slug}/vista")
+async def save_view(slug: str, request: Request):
+    """What the reviewer chose in the bar (vista.py). JSON, with the page's CSRF token in a header."""
+    try:
+        user, tables = reviewer(request)
+    except HTTPException as exc:
+        return JSONResponse({"error": "Sin permiso para revisar informes."}, exc.status_code)
+    expected = request.session.get("csrf", "")
+    if not expected or not secrets.compare_digest(request.headers.get("x-csrf-token", ""), expected):
+        return JSONResponse({"error": "La página ha caducado: recárgala."}, 403)
+    try:
+        data = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "No es una configuración válida."}, 400)
+    try:
+        saved = await run_in_threadpool(drafts.save_view, slug, data, user.email, tables)
+    except drafts.DraftError as exc:
+        return JSONResponse({"error": str(exc)}, exc.status)
+    log.info("Review: view of %s saved by %s", slug, user.email)
+    return {"vista": saved}
 
 
 def when(value: str | None) -> str:

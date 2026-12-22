@@ -17,7 +17,7 @@ import sys
 import tempfile
 import threading
 
-from . import config
+from . import config, vista
 from .db import DECLARED_TABLES_VARIABLE, sql_environment
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -123,7 +123,9 @@ def run(project: Path, target: Path, capture: bool = False) -> Path:
                                 cwd=project, env={**sql_environment(), DECLARED_TABLES_VARIABLE: ",".join(data["tables"]),
                                                   # the style template its author chose (plantillas.py); none: the one in use
                                                   "SOFIBOT_PLANTILLA": str(data.get("plantilla") or ""),
-                                                  "SOFIBOT_FICHA": making_of},
+                                                  "SOFIBOT_FICHA": making_of,
+                                                  # how the reviewer left it in Revisión (vista.py)
+                                                  "SOFIBOT_VISTA": json.dumps(vista.read(project))},
                                 timeout=config.BUILD_TIMEOUT, capture_output=capture,
                                 text=capture, errors="replace" if capture else None)
         if result.returncode:

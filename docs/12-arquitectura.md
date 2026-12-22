@@ -154,6 +154,7 @@ Python.
 | `server.py` | Portal: rutas, API de informes y de administración |
 | `ui.py`, `pages.py`, `review.py`, `admin.py` | Pantallas |
 | `visual.py` | Colores de Datasofi y animaciones: una figura de partículas por pantalla (dibujos y gráficos inventados, nunca datos) |
+| `vista.py`, `barra_revision.py` | La vista que el revisor configura en la vista previa (tipo de gráfica, qué se ve, tamaños, filtros al abrir): `vista.json` junto a `report.json`, `SOFIBOT_VISTA` en el build; la barra solo se añade a la página que el portal sirve al revisor |
 | `plantillas.py`, `estilo.py`, `marca.py`, `guia_de_estilo.md` | Plantillas de estilo de los informes (`reports/.plantillas/`): guía que sigue la IA, logo, colores y letra que aplica Sofibot, historial, vista previa con datos inventados y mezcla; niveles de libertad de cada autor, la plantilla que elige (`"plantilla"` en `report.json`, que `projects.run` pasa como `SOFIBOT_PLANTILLA`), su puesta a punto y las peticiones a los gestores. Páginas en `/informes/estilo`; `guia_de_estilo.md` es la guía de Datasofi de partida |
 | `drafts.py`, `report_guide.md` | Funcionalidad 1: borradores, revisión, registro. `collect()` lleva a revisión el código escrito en `reports/` y `approved()` guarda la huella de lo publicado: `projects.build()` no genera otra cosa |
 | `consultas/` | Funcionalidad 2: catálogo, consulta, registro y su servicio |

@@ -12,7 +12,7 @@ from typing import Any, Iterable
 
 from .dynamic import (DATE_KINDS, DYNAMIC_CSS, DYNAMIC_JS, KPI_FORMATS, Dataset, DynamicChart, DynamicKPI,
                       DynamicTable, Filter, chart_traces, evaluate, format_value, label as category_label, plain)
-from . import marca
+from . import marca, vista
 from .excel import FORMATS, infer_format
 from .formatting import MONTHS, display_value, excel_value, grouped as _grouped  # noqa: F401
 
@@ -847,7 +847,8 @@ class Report:
 <dialog class="table-dialog" id="table-dialog" aria-labelledby="table-dialog-title"><div class="dialog-head"><h2 id="table-dialog-title"></h2><button type="button" class="dialog-close" aria-label="{escape(text["close"], quote=True)}">×</button></div>
 <div class="dialog-tools"><input type="search" placeholder="{escape(text["search"], quote=True)}" aria-label="{escape(text["search"], quote=True)}"><span class="table-count" aria-live="polite"></span></div>
 <div class="table-scroll dialog-scroll"><table><thead></thead><tbody></tbody></table></div></dialog>
-<script>const charts={chart_payload};const labels={labels};{dynamic}{FORMAT_JS}{REPORT_JS}{DYNAMIC_JS}{xlsx_js}</script>
+<script type="application/json" id="sofibot-vista">{_json_for_script(vista.from_environment())}</script>
+<script>const charts={chart_payload};const labels={labels};{dynamic}{FORMAT_JS}{REPORT_JS}{VIEW_JS}{DYNAMIC_JS}{xlsx_js}</script>
 </body></html>"""
 
     def write(self, output_dir: Path, *, plotly_source: Path | None = None) -> Path:
@@ -946,6 +947,7 @@ tbody tr:hover td{background:#f9fbfd}
 .notes ul{margin:10px 0 0;padding-left:20px;display:grid;gap:6px;color:#3c4766;font-size:14px}
 .making-of dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:10px 0 0;font-size:14px;color:#3c4766}
 .making-of dt{color:var(--muted)}.making-of dd{margin:0}
+.panel[hidden],.kpis[hidden],.table-panel[hidden]{display:none!important}
 footer{margin-top:20px;font-size:13px;color:var(--muted)}
 .table-dialog{width:min(1100px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:0;border:0;border-radius:18px;box-shadow:0 30px 80px #1b234259;color:var(--blue)}
 .table-dialog::backdrop{background:#1b234266}
@@ -978,7 +980,48 @@ footer{margin-top:20px;font-size:13px;color:var(--muted)}
 #sofibot-login-status summary{background:#D16B1B!important}
 """
 
-REPORT_JS = """const config={responsive:true,displaylogo:false};charts.forEach(c=>Plotly.newPlot(c.id,c.traces,c.layout,config));
+# The view a reviewer chose in Revisión (vista.py): chart type, hidden parts, sizes, starting filters.
+VIEW_JS = r"""
+function chartType(el,type){  // bar, hbar or line, from what is drawn now
+  const data=el.data||[];if(!type||!data.length)return Promise.resolve();
+  const now=data[0].type==='bar'?(data[0].orientation==='h'?'hbar':'bar'):(data[0].type==='scatter'?'line':'');
+  if(!now||now===type)return Promise.resolve();
+  const traces=data.map(t=>{const h=t.orientation==='h',cats=h?t.y:t.x,vals=h?t.x:t.y;
+    const base=Object.fromEntries(['name','marker','hovertemplate','showlegend'].filter(k=>t[k]!==undefined).map(k=>[k,t[k]]));
+    if(type==='line')return {...base,type:'scatter',mode:'lines+markers',x:cats,y:vals};
+    if(type==='hbar')return {...base,type:'bar',orientation:'h',x:vals,y:cats};
+    return {...base,type:'bar',x:cats,y:vals};});
+  const layout={...el.layout};delete layout.xaxis;delete layout.yaxis;
+  const keep=a=>({gridcolor:a?.gridcolor,linecolor:a?.linecolor,zerolinecolor:a?.zerolinecolor,automargin:true,autorange:true});
+  layout.xaxis=keep(el.layout.xaxis);layout.yaxis=keep(el.layout.yaxis);
+  return Plotly.react(el,traces,layout,{responsive:true,displaylogo:false});
+}
+function afterDraw(id){const el=document.getElementById(id);if(!el)return;
+  const item=(view().graficas||{})[id]||{};chartType(el,item.tipo).then(()=>relabel(id));}
+function view(){if(!window.sofibotView){try{window.sofibotView=JSON.parse(document.getElementById('sofibot-vista').textContent)||{};}catch(e){window.sofibotView={};}}
+  return window.sofibotView;}
+function applyView(){
+  const v=view();
+  document.querySelectorAll('.chart').forEach(el=>{const item=(v.graficas||{})[el.id]||{};const panel=el.closest('.panel');
+    if(panel)panel.hidden=!!item.oculta;
+    if(panel&&item.ancho!==undefined)panel.classList.toggle('wide',!!item.ancho||panel.dataset.wideFromCode==='1');
+    if(item.alto)el.style.height=item.alto+'px';
+    if(item.etiquetas)el.dataset.labelWidth=String(item.etiquetas);
+    if(el.data)afterDraw(el.id);});
+  document.querySelectorAll('.table-panel[id]').forEach(el=>{el.hidden=!!((v.tablas||{})[el.id]||{}).oculta;});
+  const kpis=document.querySelector('.kpis');if(kpis)kpis.hidden=!!(v.indicadores||{}).oculta;
+  let changed=null;
+  Object.entries(v.filtros||{}).forEach(([n,values])=>{
+    document.querySelectorAll(`[data-filter="${n}"]`).forEach((select,i)=>{if(values[i]===undefined)return;
+      if([...select.options].some(o=>o.value===values[i])){select.value=values[i];select.dataset.default=values[i];changed=select;}});});
+  if(changed)changed.dispatchEvent(new Event('change'));
+}
+document.querySelectorAll('.chart').forEach(el=>{const panel=el.closest('.panel');if(panel)panel.dataset.wideFromCode=panel.classList.contains('wide')?'1':'0';});
+drawn.then(applyView);
+"""
+
+REPORT_JS = """const config={responsive:true,displaylogo:false};
+const drawn=Promise.all(charts.map(c=>document.getElementById(c.id)?Plotly.newPlot(c.id,c.traces,c.layout,config):null));
 (()=>{  // a chart's size: its buttons, or dragging its bottom right corner; Plotly follows the new size
   const redraw=el=>{if(el&&el.data)Plotly.Plots.resize(el);};
   if(window.ResizeObserver){const seen=new ResizeObserver(items=>items.forEach(item=>redraw(item.target)));
@@ -1024,14 +1067,14 @@ function relabel(id){
                          :{[axis+'.tickmode']:null,[axis+'.tickvals']:null,[axis+'.ticktext']:null});
 }
 // Very long labels start wrapped, so the bars keep their room; the reader can widen them.
-charts.forEach(c=>{const el=document.getElementById(c.id);if(!el)return;
+drawn.then(()=>charts.forEach(c=>{const el=document.getElementById(c.id);if(!el)return;
   const longest=Math.max(0,...categories(el).labels.map(l=>String(l).length));
-  if(longest>32){el.dataset.labelWidth='26';relabel(c.id);}});
+  if(longest>32&&!el.dataset.labelWidth){el.dataset.labelWidth='26';relabel(c.id);}}));
 document.querySelectorAll('.chart-controls button').forEach(button=>button.addEventListener('click',()=>{
   const chart=charts.find(item=>item.id===button.dataset.chart);if(!chart||!chart.views)return;
   const patch=chart.viewLayouts?.[button.dataset.view]||{};
   const layout={...chart.layout,...patch,xaxis:{...(chart.layout.xaxis||{}),...(patch.xaxis||{})}};
-  Plotly.react(chart.id,chart.views[button.dataset.view],layout,config);chart.view=button.dataset.view;
+  Plotly.react(chart.id,chart.views[button.dataset.view],layout,config).then(()=>afterDraw(chart.id));chart.view=button.dataset.view;
   button.parentElement.querySelectorAll('button').forEach(item=>item.classList.toggle('active',item===button));
 }));
 (()=>{

@@ -361,3 +361,40 @@ def test_a_report_says_how_it_was_made(contract, monkeypatch, tmp_path):
     monkeypatch.delenv("SOFIBOT_FICHA")
     Report("Ventas", lang="es").write(tmp_path / "fuera")  # built outside Sofibot: no section
     assert "Cómo se ha hecho" not in (tmp_path / "fuera" / "index.html").read_text(encoding="utf-8")
+
+
+REPORT_CODE = """import argparse, pathlib
+from sofibot_eqz import Chart, Report
+TABLE = "gold.month_store"
+p = argparse.ArgumentParser(); p.add_argument('--output', type=pathlib.Path)
+report = Report("Ventas", lang="es")
+report.add_chart(Chart.line("Por mes", ["01/2026", "02/2026"], [1, 2]))
+report.write(p.parse_args().output)
+"""
+
+
+def test_the_reviewer_configures_the_view_and_publishing_keeps_it(review, contract, monkeypatch):
+    """The bar is only in the reviewer's preview; what they save goes to the published report."""
+    import json as json_module
+
+    drafts.write_file("ventas", "generate.py", REPORT_CODE, actor="laura@eqz.test")
+    drafts.submit_draft("ventas", actor="laura@eqz.test")
+    as_reviewer(review, monkeypatch, ["Sofibot.Revisor", "Tiendas"])
+    page = review.get("/revision/ventas")
+    review.post("/revision/ventas/vista-previa", data={"csrf": csrf(page)})
+    preview = review.get("/revision/ventas/vista-previa/").text
+    assert 'id="sofibot-barra-datos"' in preview and "Configurar el informe" in preview
+    token = csrf(page)
+    view = {"graficas": {"chart-0": {"tipo": "bar", "alto": 500}}, "indicadores": {"oculta": True}}
+    assert review.post("/revision/ventas/vista", json=view, headers={"X-CSRF-Token": "otro"}).status_code == 403
+    bad = review.post("/revision/ventas/vista", json={"graficas": {"chart-0": {"tipo": "tarta"}}}, headers={"X-CSRF-Token": token})
+    assert bad.status_code == 400
+    saved = review.post("/revision/ventas/vista", json=view, headers={"X-CSRF-Token": token})
+    assert saved.status_code == 200 and saved.json()["vista"] == view
+    assert drafts.draft_status("ventas")["status"] == "submitted"  # not code: still waiting for review
+    review.post("/revision/ventas/publicar", data={"csrf": token})
+    assert json_module.loads((contract / "reports" / "ventas" / "vista.json").read_text(encoding="utf-8")) == view
+    published = (contract / "output" / "ventas" / "index.html").read_text(encoding="utf-8")
+    assert "sofibot-barra" not in published  # no bar in the published report
+    assert '"tipo": "bar"' in published or '"tipo":"bar"' in published
+    assert drafts.approved("ventas")

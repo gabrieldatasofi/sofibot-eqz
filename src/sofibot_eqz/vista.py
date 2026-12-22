@@ -1,0 +1,102 @@
+"""How a report is shown, as a reviewer set it in Revisión (the configuration bar of the preview).
+
+Only display choices, never data or code: per chart its type, visibility, height, full width and
+label width; whether each table and the indicators are shown; the starting value of each filter.
+Saved as vista.json next to report.json (in the draft, then in reports/<slug>/ on publishing);
+projects.run passes it to generate.py as SOFIBOT_VISTA and html.Report applies it in the page.
+Published reports have no bar: they stay as the reviewer left them.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+
+FILE = "vista.json"
+CHART = re.compile(r"chart-\d{1,3}")
+TABLE = re.compile(r"table-\d{1,3}")
+FILTER = re.compile(r"\d{1,3}")
+TYPES = ("bar", "hbar", "line")
+MAX_BYTES = 20_000
+
+
+def clean(data) -> dict:
+    """The configuration, checked: unknown keys and wrong values are refused (ValueError)."""
+    if not isinstance(data, dict):
+        raise ValueError("La configuración tiene que ser un objeto")
+    result: dict = {}
+    charts = data.get("graficas") or {}
+    if not isinstance(charts, dict):
+        raise ValueError("graficas tiene que ser un objeto")
+    for key, chart in charts.items():
+        if not CHART.fullmatch(str(key)) or not isinstance(chart, dict):
+            raise ValueError(f"Gráfica desconocida: {key}")
+        item = {}
+        if chart.get("tipo") is not None:
+            if chart["tipo"] not in TYPES:
+                raise ValueError(f"Tipo de gráfica desconocido: {chart['tipo']}")
+            item["tipo"] = chart["tipo"]
+        for flag in ("oculta", "ancho"):
+            if chart.get(flag):
+                item[flag] = True
+        for name, low, high in (("alto", 200, 1600), ("etiquetas", 6, 200)):
+            value = chart.get(name)
+            if value is not None:
+                if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+                    raise ValueError(f"{name} tiene que ser un número entre {low} y {high}")
+                item[name] = value
+        if item:
+            result.setdefault("graficas", {})[key] = item
+    tables = data.get("tablas") or {}
+    if not isinstance(tables, dict):
+        raise ValueError("tablas tiene que ser un objeto")
+    for key, table in tables.items():
+        if not TABLE.fullmatch(str(key)) or not isinstance(table, dict):
+            raise ValueError(f"Tabla desconocida: {key}")
+        if table.get("oculta"):
+            result.setdefault("tablas", {})[key] = {"oculta": True}
+    kpis = data.get("indicadores") or {}
+    if not isinstance(kpis, dict):
+        raise ValueError("indicadores tiene que ser un objeto")
+    if kpis.get("oculta"):
+        result["indicadores"] = {"oculta": True}
+    filters = data.get("filtros") or {}
+    if not isinstance(filters, dict):
+        raise ValueError("filtros tiene que ser un objeto")
+    for key, values in filters.items():
+        if (not FILTER.fullmatch(str(key)) or not isinstance(values, list) or not 1 <= len(values) <= 2
+                or not all(isinstance(v, str) and (v == "" or v.isdigit()) and len(v) <= 6 for v in values)):
+            raise ValueError(f"Filtro desconocido: {key}")
+        result.setdefault("filtros", {})[str(key)] = values
+    if len(json.dumps(result)) > MAX_BYTES:
+        raise ValueError("La configuración es demasiado grande")
+    return result
+
+
+def read(folder: Path) -> dict:
+    """The configuration saved in a report's folder ({} without one or if it is broken)."""
+    try:
+        return clean(json.loads((folder / FILE).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return {}
+
+
+def save(folder: Path, data) -> dict:
+    data = clean(data)
+    path = folder / FILE
+    if not data:
+        path.unlink(missing_ok=True)
+        return data
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+    return data
+
+
+def from_environment() -> dict:
+    """What projects.run passed to generate.py, for html.Report."""
+    try:
+        return clean(json.loads(os.environ.get("SOFIBOT_VISTA") or "{}"))
+    except ValueError:
+        return {}
