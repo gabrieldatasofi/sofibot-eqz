@@ -606,7 +606,7 @@ def test_an_administrator_manages_style_templates(local_portal):
     assert wrong.status_code == 400 and "No se ha guardado" in wrong.text and "Otra guía" in wrong.text
     assert "azul" in plantillas.guide(new) and len(plantillas.history(new)) == 1
     # Save as new: the original stays
-    copy = local_portal.post(f"/informes/estilo/{new}", data={**fields, "accion": "nueva", "guia": "## Textos\n\nCopia", "logo": ""},
+    copy = local_portal.post(f"/informes/estilo/{new}", data={**fields, "accion": "nueva", "guia": "## Tono y textos\n\nCopia", "logo": ""},
                              follow_redirects=False)
     copy_id = copy.headers["location"].split("/informes/estilo/")[1].split("?")[0]
     assert copy_id != new and "Copia" in plantillas.guide(copy_id) and "azul" in plantillas.guide(new)
@@ -632,9 +632,9 @@ def test_an_administrator_manages_style_templates(local_portal):
     assert "No se ha borrado" in unquote(local_portal.post(f"/informes/estilo/{new}/borrar", data={"csrf": csrf(editor)},
                                                            follow_redirects=False).headers["location"])
     plan = local_portal.get(f"/informes/estilo/mezclar?a={datasofi}&b={copy_id}").text
-    assert "Crear la plantilla mezclada" in plan and "Textos" in plan
+    assert "Crear la plantilla mezclada" in plan and "Tono y textos" in plan
     sections = plantillas.merge_plan(datasofi, copy_id)
-    textos = next(i for i, s in enumerate(sections) if s["titulo"] == "Textos")
+    textos = next(i for i, s in enumerate(sections) if s["titulo"] == "Tono y textos")
     merged = local_portal.post("/informes/estilo/mezclar", data={"csrf": csrf(plan), "a": datasofi, "b": copy_id, "nombre": "Mezcla",
                                                               f"s{textos}": "b", "colores": "b", "letra": "a", "logo": "b"},
                                follow_redirects=False)
@@ -670,7 +670,8 @@ def test_each_author_has_a_tune_up_on_top_of_the_template(local_portal):
     assert "Nombres largos" in local_portal.get("/informes/estilo").text
     mine, theirs = drafts.report_guide("sofibot.admin"), drafts.report_guide("otra.persona")
     assert mine.index("## Company report style") < mine.index("## The author's adjustments") < mine.index("Nombres largos")
-    assert "### Gráficas" in mine and "\n## Gráficas" not in mine  # one heading of their own
+    tune_up = mine[mine.index("## The author's adjustments"):]
+    assert "### Gráficas" in tune_up and "\n## Gráficas" not in tune_up  # one heading of their own
     assert "Nombres largos" not in theirs and "adjustments" not in theirs
     assert drafts.style_guide()[0] == drafts.style_template()  # the template did not change
     assert "sofibot.admin" not in str(drafts.notes_file("sofibot.admin"))

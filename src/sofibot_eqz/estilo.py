@@ -691,8 +691,15 @@ cualquier ordenador: usad una letra cuya licencia lo permita. En el Excel se usa
 </div><div>{sample(template_id, brand, id="muestra")}</div></div></section>
 <section class="panel" id="guia-estilo"><h2>Guía de estilo</h2>
 <div class="split"><div>
-<p>La IA la lee cada vez que escribe un informe y la sigue: textos, orden de la página, números y Excel. Se escribe en
-<b>Markdown</b>: <code>##</code> para cada apartado, <code>-</code> para las listas y <code>**negrita**</code>.</p>
+<p>Son las <b>instrucciones para la IA</b>: todo lo que escribas en el cuadro lo lee, tal cual, cada vez que escribe un
+informe con esta plantilla. Escríbelas como se las darías a una persona: «Pon primero los indicadores», «Importes sin
+decimales». Lo que sea para vosotros (dudas, notas internas) no lo pongas aquí.</p>
+<ul class="meta"><li>En <b>Markdown</b>: <code>##</code> para cada apartado, <code>-</code> para las listas y <code>**negrita**</code>.
+Los apartados <code>##</code> son los que se pueden escoger al mezclar plantillas.</li>
+<li>El logo, los colores y la letra no se piden aquí: se eligen arriba y Sofibot los pone solo.</li>
+<li>Las reglas de Sofibot sobre los datos (meses completos, ratios con totales, sin datos inventados) se aplican
+siempre, diga lo que diga la guía. No pongas datos de la empresa: la lee la IA.</li>
+<li>La plantilla de Datasofi es un ejemplo completo: cambia, quita o añade apartados a vuestro gusto.</li></ul>
 <div class="import-guide"><label class="button" for="importar-guia">Importar un fichero Markdown…</label>
 <input type="file" id="importar-guia" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
 <span class="meta" id="importada" role="status">Sustituye el texto de abajo; no se guarda hasta que pulses «Guardar».</span></div>
