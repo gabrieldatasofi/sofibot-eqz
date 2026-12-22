@@ -35,7 +35,7 @@ sofibot = "sofibot_eqz.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-sofibot_eqz = ["assets/**/*", "template/*", "report_guide.md"]
+sofibot_eqz = ["assets/**/*", "template/*", "report_guide.md", "guia_de_estilo.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

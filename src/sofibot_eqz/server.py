@@ -232,7 +232,7 @@ def caller_tables(caller: Identity) -> set[str] | None:
 @code.get("/schema")
 def code_schema(caller: Identity = Depends(code_caller)):
     """Gold schema contract (the caller's tables) and report guide. Never opens the database."""
-    return {**caller.connected_as(), **draft_call(drafts.describe_schema, caller_tables(caller))}
+    return {**caller.connected_as(), **draft_call(drafts.describe_schema, caller_tables(caller), caller.email)}
 
 
 @code.get("/reports")

@@ -277,6 +277,18 @@ button.answer[aria-pressed=true]{border-color:var(--blue);background:var(--tint)
 .wizard .result{background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-top:16px}.wizard .path>.result{border-top:1px solid var(--line)}
 button.link{border:0;background:none;padding:0;color:var(--link);text-decoration:underline;font-size:inherit;font-weight:inherit}button.link:hover{background:none;color:var(--title)}
 .wizard .restart{margin:14px 0 0}
+.style-form textarea{width:100%;min-height:420px;font:14px/1.55 Consolas,"Cascadia Mono",monospace;padding:12px 14px;border:1px solid var(--line2);border-radius:8px;resize:vertical}
+#mis-notas{min-height:160px}
+.brand-form fieldset{border:0;padding:0;margin:14px 0 0}.brand-form legend{font-weight:500;margin-bottom:6px}
+.brand-form fieldset label{display:flex;align-items:center;gap:8px;margin:4px 0;font-weight:400}
+.brand-form .colour input{width:44px;height:32px;padding:2px;border:1px solid var(--line2);border-radius:6px;background:#fff;flex:none}
+.brand-sample{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#f4f7fb}
+.sample-bar{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--c1);color:#fff;font-size:14px}
+.sample-logo{display:flex;min-width:40px;min-height:30px;align-items:center}.sample-logo img{height:30px;max-width:140px;object-fit:contain;background:#fff;border-radius:6px;padding:3px 8px}
+.sample-head{margin:14px;padding:18px;border-radius:12px;color:#fff;background:linear-gradient(120deg,var(--c1),var(--c2) 160%);display:grid;gap:6px}
+.sample-head span{font-size:12px;opacity:.85}
+.sample-bars{display:flex;align-items:flex-end;gap:14px;height:110px;margin:0 14px 14px;padding:12px;background:#fff;border-radius:12px}.sample-bars i{flex:1;border-radius:4px 4px 0 0}
+.style-preview{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 20px 12px;max-height:560px;overflow:auto}
 form.network label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4}form.network input{margin-top:3px;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @keyframes spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.5s}*{transition:none!important}}

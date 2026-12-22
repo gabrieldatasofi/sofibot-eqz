@@ -18,7 +18,7 @@ import os
 import re
 import secrets
 import time
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 import zipfile
 
 from fastapi import APIRouter, Request
@@ -100,7 +100,7 @@ ABILITIES = ((ROLE_AUTHOR, "spark", "Le pides informes a tu IA y los envías a r
 
 
 @router.get("/perfil", response_class=HTMLResponse)
-def profile_page(request: Request):
+def profile_page(request: Request, mensaje: str = ""):
     """Only the person's own permissions; they are changed in Administración."""
     who = ui.user(request)
     if who is None:
@@ -138,8 +138,53 @@ def profile_page(request: Request):
 <section class="panel"><h2>Permisos de funcionalidad</h2><p class="meta">Qué puedes hacer en Sofibot.</p><ul class="perms">{abilities}</ul></section>
 <section class="panel"><h2>Permisos de lectura de tablas</h2><p class="meta">Qué tablas de la base de datos puedes ver, en informes y consultas.</p>
 {f'<ul class="perms">{readings}</ul>' if readings else empty}</section></div>
-{edit}"""
+{edit}{my_notes(request, who, message=mensaje) if ROLE_AUTHOR in who.roles else ""}"""
     return ui.page(request, "Tu perfil", body, active="perfil")
+
+
+def my_notes(request: Request, who, text: str | None = None, message: str = "") -> str:
+    """Each author's own notes for the AI, added to the company's report style (drafts.report_guide)."""
+    from .admin import render_markdown
+
+    style, custom = drafts.style_guide()
+    text = drafts.personal_notes(who.email) if text is None else text
+    company = ui.fold("Ver la guía de estilo de la empresa" + ("" if custom else " (plantilla de Datasofi)"),
+                      f'<div class="doc">{render_markdown(escape(style, quote=False))}</div>', name="book", id="guia-empresa")
+    return f"""<section class="panel" id="notas"><h2>Mis notas para los informes</h2>
+<p>Tu IA sigue la <b>guía de estilo de la empresa</b> en todos los informes. Aquí puedes añadir tus propias notas, que
+se suman a esa guía y solo se aplican a tus informes. No la cambian: si una nota la contradice, manda la guía.</p>
+<p class="meta">Por ejemplo: «Los nombres de producto son largos: en las gráficas usa barras horizontales para que se
+lean enteros» o «En las tablas de tiendas, pon primero la columna Región».</p>
+{company}
+<form method="post" action="/perfil/notas" class="style-form"><input type="hidden" name="csrf" value="{escape(csrf_token(request))}">
+<label for="mis-notas" class="sr">Mis notas en Markdown</label>
+<textarea id="mis-notas" name="notas" rows="8" maxlength="{drafts.NOTES_MAX_CHARS}" placeholder="- Escribe aquí tus notas, una por línea.">{escape(text)}</textarea>
+{ui.outcome(message)}
+<div class="actions"><button class="primary">Guardar mis notas</button></div></form></section>"""
+
+
+@router.post("/perfil/notas", response_class=HTMLResponse)
+async def save_my_notes(request: Request):
+    who = ui.user(request)
+    fields = parse_qs((await request.body()).decode("utf-8", "replace"), keep_blank_values=True)
+    expected = request.session.get("csrf", "")
+    if who is None or ROLE_AUTHOR not in who.roles:
+        return RedirectResponse("/perfil", 303)
+    if not expected or not secrets.compare_digest((fields.get("csrf") or [""])[0], expected):
+        return RedirectResponse("/perfil", 303)
+    text = (fields.get("notas") or [""])[0]
+    try:
+        drafts.save_personal_notes(who.email, text)
+    except drafts.DraftError as exc:
+        body = ui.head("Mis notas para los informes", "No se han guardado.", "user") + my_notes(
+            request, who, text, f"No se han guardado. {exc}")
+        return ui.page(request, "Tu perfil", body, active="perfil", status=400)
+    except OSError as exc:
+        log.warning("Cannot save personal notes: %s", exc)
+        return RedirectResponse(f"/perfil?mensaje={quote('No se han guardado: no se puede escribir en el servidor.')}#resultado", 303)
+    log.info("Personal report notes saved by %s (%d characters)", who.email, len(text.strip()))
+    message = "Guardadas. Tu IA las tendrá en cuenta en tus próximos informes." if text.strip() else "Notas borradas."
+    return RedirectResponse(f"/perfil?mensaje={quote(message)}#resultado", 303)
 
 
 # --- Reports (functionality 1) ------------------------------------------------------------

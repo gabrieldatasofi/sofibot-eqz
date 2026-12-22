@@ -9,6 +9,8 @@ from typing import Any, Iterable
 
 import xlsxwriter
 
+from . import marca
+
 BLUE = "#2C3968"
 FORMATS = {
     "eur": "#,##0.00 [$€-es-ES]",
@@ -121,23 +123,30 @@ class Workbook:
         path.parent.mkdir(parents=True, exist_ok=True)
         book = xlsxwriter.Workbook(str(path), {"strings_to_numbers": False, "strings_to_formulas": False,
                                                "strings_to_urls": False, "remove_timezone": True})
-        book.set_properties({"title": self.title, "subject": self.description, "company": "Datasofi"})
+        book.set_properties({"title": self.title, "subject": self.description, "company": marca.load()["nombre"] or "Datasofi"})
         styles = {key: book.add_format({"num_format": value, "font_name": "Roboto"}) for key, value in FORMATS.items()}
         styles[None] = book.add_format({"font_name": "Roboto"})
-        header = book.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": BLUE, "font_name": "Roboto"})
-        self._write_info(book)
+        brand = marca.load()  # the company's main colour and logo, as in the page
+        header = book.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": brand["colores"][0], "font_name": "Roboto"})
+        self._write_info(book, brand)
         for sheet in self.sheets:
             self._write_sheet(book, sheet, styles, header)
         book.close()
         return path
 
-    def _write_info(self, book) -> None:
+    def _write_info(self, book, brand: dict) -> None:
         info = book.add_worksheet("Info")
         info.hide_gridlines(2)
         info.set_column(0, 0, 24)
         info.set_column(1, 1, 90)
-        title = book.add_format({"bold": True, "font_size": 18, "font_color": BLUE, "font_name": "Roboto"})
-        label = book.add_format({"bold": True, "font_color": BLUE, "font_name": "Roboto", "valign": "top"})
+        main = brand["colores"][0]
+        title = book.add_format({"bold": True, "font_size": 18, "font_color": main, "font_name": "Roboto"})
+        label = book.add_format({"bold": True, "font_color": main, "font_name": "Roboto", "valign": "top"})
+        if brand["logo"] is not None:  # top right of the Info sheet, about 40 px high
+            info.set_column(2, 2, 30)
+            width, height = marca.logo_size(brand["logo"]) or (1, 1)
+            scale = min(40 / max(height, 1), 200 / max(width, 1))
+            info.insert_image(0, 2, str(brand["logo"]), {"x_scale": scale, "y_scale": scale, "object_position": 3})
         text = book.add_format({"text_wrap": True, "font_name": "Roboto", "valign": "top"})
         info.write(0, 0, self.title, title)
         details = [("Descripción", self.description), ("Periodo", self.subtitle),

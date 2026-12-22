@@ -270,6 +270,36 @@ docker compose run --rm sofibot sofibot build --all             # todos
   `acceso/permisos.json` ([09 · Inicio de sesión con Entra ID](09-inicio-sesion-entra.md)).
 - Con `SOFIBOT_BUILD_SCHEDULE` el portal regenera todos los informes cada día ([05 · Operación](05-operacion.md)).
 
+### Estilo de la empresa: logo, colores y guía
+
+En **Administración → Estilo de los informes** un administrador decide cómo son todos los
+informes de la empresa:
+
+- **Logo y colores.** Logo (PNG o JPG, hasta 500 KB), nombre de la empresa, dónde va el logo
+  (en la barra de arriba en lugar del de Datasofi, en la cabecera del informe o en los dos
+  sitios) y cuatro colores: el principal (barra, cabecera y cabeceras de tablas del Excel) y
+  los de las gráficas, en orden. Sofibot los pone solo al generar cada informe, en la página
+  y en el Excel; los informes ya publicados cambian la próxima vez que se generan. Se guardan
+  en `reports/.marca/`.
+- **Guía de estilo**, en Markdown: textos, orden de la página, formato de los números, hojas
+  del Excel… Empieza con una plantilla de Datasofi que se puede cambiar o recuperar. La IA la
+  recibe con la guía para escribir informes (`report_guide`) y la sigue. Se guarda en
+  `reports/guia-de-estilo.md`.
+
+Cada autor puede añadir además **sus propias notas** en **Tu perfil → Mis notas para los
+informes** (por ejemplo, «los nombres de producto son largos: usa barras horizontales»). Se
+suman a la guía de la empresa solo en sus informes y no la cambian: si una nota la contradice,
+manda la guía. Se guardan en `reports/.notas-personales/`, un fichero por persona.
+
+Ni la guía ni las notas pueden cambiar las reglas sobre los datos (meses completos, ratios
+con totales…), y no deben llevar datos: las lee la IA.
+
+### Gráficas con etiquetas largas
+
+Los ejes dejan sitio solos a las etiquetas largas. Además, quien lee el informe puede hacer
+cada gráfica más alta o más baja (botones **−** y **+**, o arrastrando su esquina inferior
+derecha) y ponerla a todo el ancho (**⇔**). No se guarda: es solo para esa lectura.
+
 ## 7. Buenas prácticas
 
 - **Periodos**: usar meses completos (`WHERE mes BETWEEN ? AND ?`) e indicar el periodo en el subtítulo o en una nota.

@@ -20,6 +20,7 @@ administrator's e-mail and the previous file is kept in acceso/.copias/.
 from contextlib import closing
 from datetime import datetime, timezone
 from html import escape
+import base64
 import json
 import logging
 import os
@@ -33,7 +34,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, access, auth, config, drafts, identity, pages, portal_settings, projects, settings_check, ui
+from . import __version__, access, auth, config, drafts, identity, marca, pages, portal_settings, projects, settings_check, ui
 from .identity import ROLE_ADMIN, ROLE_AUTHOR, ROLE_QUERY, ROLE_REVIEWER
 
 log = logging.getLogger("sofibot")
@@ -333,6 +334,7 @@ TABS = [  # (group, key, url, label): the administration in three groups, as tab
     ("Acceso", "usuarios", "/admin/usuarios", "Usuarios"),
     ("Acceso", "cuentas", "/admin/cuentas", "Cuentas locales"),
     ("Acceso", "entra", "/admin/entra", "Microsoft Entra ID"),
+    ("Informes", "estilo", "/admin/estilo", "Estilo de los informes"),
     ("", "docs", "/admin/docs", "Documentación"),
 ]
 
@@ -1447,6 +1449,161 @@ def doc_title(path) -> str:
         if line.startswith("# "):
             return line[2:].strip()
     return path.stem
+
+
+def style_form(request: Request, text: str | None = None, message: str = "", status: int = 200,
+               brand_message: str = "") -> HTMLResponse:
+    """The company's report style: a Markdown guide that the AI follows in every report (drafts.report_guide)."""
+    saved, custom = drafts.style_guide()
+    text = saved if text is None else text
+    token = escape(csrf_token(request))
+    origin = ("Guía de tu empresa." if custom else
+              "Todavía es la plantilla de Datasofi: cámbiala y guárdala para que sea la de tu empresa.")
+    preview = render_markdown(escape(saved, quote=False))
+    back = ('<button name="accion" value="plantilla" onclick="return confirm(&quot;¿Seguro? Se pierde la guía de tu '
+            'empresa.&quot;)">Volver a la plantilla de Datasofi</button>')
+    body = f"""{ui.head("Estilo de los informes", "El logo, los colores y una guía para que todos los informes de la empresa tengan el mismo aspecto.", "report")}
+{brand_card(request, token, brand_message)}
+<h2 id="guia-estilo">Guía de estilo</h2>
+<div class="split"><section>
+<p>La IA la lee cada vez que escribe un informe y la sigue: textos, colores, orden de la página, números y Excel.
+Se escribe en <b>Markdown</b>: <code>#</code> para los títulos, <code>-</code> para las listas y <code>**negrita**</code>.</p>
+<p class="meta">{escape(origin)} Los informes ya publicados no cambian: la guía se aplica a los que se escriban o
+modifiquen a partir de ahora.</p>
+<form method="post" action="/admin/estilo" class="style-form"><input type="hidden" name="csrf" value="{token}">
+<label for="guia" class="sr">Guía de estilo en Markdown</label>
+<textarea id="guia" name="guia" rows="28" spellcheck="true" maxlength="{drafts.STYLE_MAX_CHARS}">{escape(text)}</textarea>
+{ui.outcome(message)}
+<div class="actions"><button class="primary" name="accion" value="guardar">Guardar</button>
+{back if custom else ""}</div></form>
+</section><section>
+<h2>Así la lee la IA</h2>
+<div class="doc style-preview">{preview}</div>
+{ui.fold("Qué se puede pedir y qué no", """<ul><li><b>Sí:</b> textos y nombres, colores de las gráficas, qué indicadores,
+gráficas y tablas lleva la página y en qué orden, formato de los números, hojas del Excel.</li>
+<li><b>No:</b> tipos de letra, logotipos o el diseño de la cabecera: los pone Sofibot. Si la guía los pide, la IA avisa.</li>
+<li>Las reglas sobre los datos (meses completos, ratios con totales, sin datos inventados) se aplican siempre.</li>
+<li>Cada persona puede añadir sus propias notas en <b>Tu perfil → Mis notas para los informes</b>, por ejemplo
+«los nombres de producto son largos: no los cortes». Se suman a esta guía y no la cambian.</li></ul>""",
+            name="info")}
+</section></div>"""
+    return admin_page(request, "Estilo de los informes", body, "estilo", status)
+
+
+BRAND_SCRIPT = """<script>(()=>{
+const form=document.getElementById('marca');if(!form)return;
+const file=form.querySelector('input[type=file]'),hidden=form.querySelector('input[name=logo]'),sample=document.getElementById('muestra');
+const paint=()=>{form.querySelectorAll('input[type=color]').forEach((input,i)=>sample.style.setProperty('--c'+(i+1),input.value));};
+form.querySelectorAll('input[type=color]').forEach(input=>input.addEventListener('input',paint));
+file.addEventListener('change',()=>{const chosen=file.files[0];if(!chosen)return;const reader=new FileReader();
+  reader.onload=()=>{hidden.value=reader.result;sample.querySelectorAll('img.logo').forEach(img=>{img.src=reader.result;img.hidden=false;});};
+  reader.readAsDataURL(chosen);});
+})();</script>"""
+
+
+def brand_card(request: Request, token: str, message: str = "") -> str:
+    """Logo, name and colours of the company's reports (marca.py), with a small sample that follows the choices."""
+    brand = marca.load()
+    logo = ""
+    if brand["logo"] is not None:
+        kind = "png" if brand["logo"].suffix == ".png" else "jpeg"
+        logo = f"data:image/{kind};base64,{base64.b64encode(brand['logo'].read_bytes()).decode()}"
+    names = ("Principal (barra, cabecera y tablas)", "Segundo", "Tercero", "Cuarto")
+    colours = "".join(f'<label class="colour"><input type="color" name="color{i + 1}" value="{escape(c.lower())}"> {escape(n)}</label>'
+                      for i, (c, n) in enumerate(zip(brand["colores"], names)))
+    places = "".join(f'<label><input type="radio" name="lugar" value="{key}"{" checked" if key == brand["lugar"] else ""}> {escape(text)}</label>'
+                     for key, text in marca.PLACES.items())
+    style = ";".join(f"--c{i + 1}:{c}" for i, c in enumerate(brand["colores"]))
+    image = f'<img class="logo" src="{logo}" alt=""{"" if logo else " hidden"}>'
+    sample = f"""<div class="brand-sample" id="muestra" style="{style}" aria-label="Muestra">
+<div class="sample-bar"><span class="sample-logo">{image}</span><span>Sofibot <b>Reports</b></span></div>
+<div class="sample-head"><b>Ventas por tienda</b><span>01/2026 – 12/2026</span></div>
+<div class="sample-bars"><i style="height:80%;background:var(--c1)"></i><i style="height:55%;background:var(--c2)"></i>
+<i style="height:65%;background:var(--c3)"></i><i style="height:40%;background:var(--c4)"></i></div></div>"""
+    reset = ('<button name="accion" value="restaurar" onclick="return confirm(&quot;¿Volver al logo y los colores de '
+             'Datasofi?&quot;)">Volver a la marca de Datasofi</button>' if marca.custom() else "")
+    return f"""<section class="panel" id="marca-empresa"><h2>Logo y colores</h2>
+<p>Sofibot los pone solo en todos los informes, en la página y en el Excel: no hace falta pedírselo a la IA.
+Los informes ya publicados cambian la próxima vez que se generen.</p>
+<form method="post" action="/admin/marca" id="marca" class="brand-form"><input type="hidden" name="csrf" value="{token}">
+<input type="hidden" name="logo" value="">
+<div class="split"><div>
+<label>Nombre de la empresa<input type="text" name="nombre" maxlength="80" value="{escape(brand['nombre'])}" placeholder="Por ejemplo, Equivalenza"></label>
+<label>Logo (PNG o JPG, hasta {marca.LOGO_MAX_BYTES // 1000} KB; mejor con fondo transparente)<input type="file" accept="image/png,image/jpeg"></label>
+{'<label><input type="checkbox" name="quitar_logo" value="1"> Quitar el logo</label>' if logo else ""}
+<fieldset><legend>Dónde va el logo</legend>{places}</fieldset>
+<fieldset><legend>Colores, en el orden en que se usan en las gráficas</legend>{colours}</fieldset>
+</div><div>{sample}</div></div>
+{ui.outcome(message) if message else ""}
+<div class="actions"><button class="primary" name="accion" value="guardar">Guardar logo y colores</button>{reset}</div></form>
+</section>{BRAND_SCRIPT}"""
+
+
+@router.post("/marca")
+async def save_brand(request: Request):
+    try:
+        who = administrator(request)
+        fields = await posted(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    value = lambda name: (fields.get(name) or [""])[0]  # noqa: E731
+    try:
+        if value("accion") == "restaurar":
+            await run_in_threadpool(marca.reset)
+            message, detail = "Has vuelto al logo y los colores de Datasofi.", "marca de Datasofi"
+        else:
+            await run_in_threadpool(marca.save, value("nombre"), value("lugar"), [value(f"color{i}") for i in range(1, 5)])
+            picture = value("logo")
+            if picture:
+                header, _, encoded = picture.partition(",")
+                if not header.startswith("data:image/") or ";base64" not in header:
+                    raise marca.BrandError("El logo tiene que ser una imagen PNG o JPG")
+                try:
+                    data = base64.b64decode(encoded, validate=True)
+                except ValueError as exc:
+                    raise marca.BrandError("No se ha podido leer el logo") from exc
+                await run_in_threadpool(marca.save_logo, data)
+            elif value("quitar_logo"):
+                await run_in_threadpool(marca.remove_logo)
+            message, detail = "Guardado. Los informes lo tendrán la próxima vez que se generen.", "logo y colores"
+    except marca.BrandError as exc:
+        return RedirectResponse(f"/admin/estilo?marca={quote('No se ha guardado. ' + str(exc))}#marca-empresa", 303)
+    except OSError as exc:
+        log.warning("Cannot save the brand: %s", exc)
+        return RedirectResponse(f"/admin/estilo?marca={quote('No se ha guardado: no se puede escribir en la carpeta reports/ del servidor.')}#marca-empresa", 303)
+    record(who.email, "Logo y colores de los informes", detail)
+    return RedirectResponse(f"/admin/estilo?marca={quote(message)}#marca-empresa", 303)
+
+
+@router.get("/estilo", response_class=HTMLResponse)
+def style_page(request: Request, mensaje: str = "", marca: str = ""):
+    try:
+        administrator(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    return style_form(request, message=mensaje, brand_message=marca)
+
+
+@router.post("/estilo")
+async def save_style_page(request: Request):
+    try:
+        who = administrator(request)
+        fields = await posted(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    action = (fields.get("accion") or ["guardar"])[0]
+    text = "" if action == "plantilla" else (fields.get("guia") or [""])[0]
+    try:
+        await run_in_threadpool(drafts.save_style, text)
+    except drafts.DraftError as exc:
+        return style_form(request, text, f"No se ha guardado. {exc}", 400)
+    except OSError as exc:
+        log.warning("Cannot save the report style: %s", exc)
+        return style_form(request, text, "No se ha guardado: no se puede escribir en la carpeta reports/ del servidor.", 500)
+    record(who.email, "Estilo de los informes", "plantilla de Datasofi" if not text.strip() else f"{len(text)} caracteres")
+    message = ("Has vuelto a la plantilla de Datasofi." if not text.strip() else
+               "Guardado. La IA la seguirá en los próximos informes.")
+    return RedirectResponse(f"/admin/estilo?mensaje={quote(message)}#resultado", 303)
 
 
 def render_markdown(text: str) -> str:

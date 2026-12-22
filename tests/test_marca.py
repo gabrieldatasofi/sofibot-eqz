@@ -1,0 +1,64 @@
+"""The company brand on reports (marca.py): logo and colours chosen by an administrator."""
+import base64
+import struct
+import zlib
+
+import pytest
+
+from sofibot_eqz import Chart, Report, Workbook, drafts, marca
+
+
+def png(width=120, height=40) -> bytes:
+    raw = b"".join(b"\x00" + b"\xff\x00\x00" * width for _ in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))  # noqa: E731
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def test_without_a_brand_reports_keep_datasofi(folders, tmp_path):
+    assert marca.load() == {"nombre": "", "lugar": "barra", "colores": marca.DATASOFI, "logo": None}
+    page = Report("Ventas").render()
+    assert "datasofi-white.png" in page and "<span class=\"company-logo" not in page and "#2C3968" in page
+
+
+def test_the_brand_changes_colours_logo_and_excel(folders, tmp_path):
+    marca.save("Ejemplo S.A.", "ambos", ["#112233", "#aa5500", "#00AA00", "#0000AA"])
+    marca.save_logo(png())
+    assert marca.load()["colores"] == ["#112233", "#AA5500", "#00AA00", "#0000AA"] and marca.custom()
+    assert marca.logo_size(marca.logo()) == (120, 40)
+    report = Report("Ventas")
+    report.add_chart(Chart.bar("Ventas por tienda", ["A", "B"], [1, 2]))
+    index = report.write(tmp_path / "out")
+    page = index.read_text(encoding="utf-8")
+    assert "#2C3968" not in page.upper() and "#D16B1B" not in page.upper() and "#112233" in page
+    assert page.count('src="assets/marca.png"') == 2 and 'alt="Ejemplo S.A."' in page
+    assert (tmp_path / "out" / "assets" / "marca.png").read_bytes() == png()
+    workbook = Workbook("Ventas")
+    workbook.add_sheet("Tiendas", ["Tienda"], [("A",)])
+    workbook.write(tmp_path / "out" / "ventas.xlsx")  # with the logo on the Info sheet
+    assert "#112233" in drafts.report_guide() and "the company logo" in drafts.report_guide()
+    marca.reset()
+    assert not marca.custom() and marca.logo() is None
+
+
+@pytest.mark.parametrize("data", [b"<svg onload=alert(1)>", b"GIF89a", png() + b"x" * marca.LOGO_MAX_BYTES])
+def test_only_small_png_or_jpg_logos(folders, data):
+    with pytest.raises(marca.BrandError):
+        marca.save_logo(data)
+    assert marca.logo() is None
+
+
+def test_colours_and_places_are_checked(folders):
+    with pytest.raises(marca.BrandError):
+        marca.save("", "barra", ["red", "#000000", "#000000", "#000000"])
+    with pytest.raises(marca.BrandError):
+        marca.save("", "suelo", ["#000000"] * 4)
+
+
+def test_charts_make_room_for_long_labels_and_can_be_resized(folders):
+    report = Report("Ventas")
+    report.add_chart(Chart.bar("Ventas por producto", ["Un nombre de producto muy largo"], [1], orientation="h"))
+    page = report.render()
+    assert '"automargin": true' in page and 'data-size="taller"' in page and 'data-size="wider"' in page
+    assert "resize:vertical" in page
+

@@ -56,7 +56,7 @@ MCP (abajo) lo obtiene solo.
 
 | Método y ruta | Qué hace |
 |---|---|
-| `GET /api/code/schema` | Esquema de las tablas del autor (columnas, tipos, descripciones) y `report_guide`, la guía para escribir informes. Lee `reports/gold_schema.json`, no la base de datos |
+| `GET /api/code/schema` | Esquema de las tablas del autor (columnas, tipos, descripciones) y `report_guide`, la guía para escribir informes, con el estilo de la empresa y las notas personales del autor al final. Lee `reports/gold_schema.json`, no la base de datos |
 | `GET /api/code/reports` | Informes publicados sobre sus tablas: nombre, descripción y tablas |
 | `GET /api/code/drafts` | Borradores sobre sus tablas, con su estado |
 | `POST /api/code/drafts` | Crear un borrador: `{"slug", "name", "table", "description"}` desde la plantilla, o `{"slug", "from_report": true}` como copia de un informe publicado |

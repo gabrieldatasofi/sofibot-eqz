@@ -52,7 +52,8 @@ Keep this guide in sync with docs/04-crear-informes.md and the `nuevo-informe` s
   totals from two Gold tables that describe the same facts. NULL sums mean no data
   ("Sin datos"), not zero.
 - Give tables and Excel sheets real numbers, dates and Decimals, never formatted strings.
-- Spanish labels (`lang="es"`), Datasofi colours `BLUE`, `ORANGE`, `CYAN`, `TEAL`.
+- Spanish labels (`lang="es"`). Texts, colours, layout and number formats: the company report style at the
+  end of this guide.
 - Keep the template's `if __name__ == "__main__":` block. The final `print` only names
   the report.
 

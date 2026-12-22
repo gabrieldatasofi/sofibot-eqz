@@ -38,7 +38,7 @@ import shutil
 import sqlite3
 import threading
 
-from . import config, projects
+from . import config, marca, projects
 from .db import referenced_tables
 
 FILE_NAME = re.compile(r"report\.json|[a-z_][a-z0-9_]*\.py")
@@ -219,6 +219,98 @@ def review_state(slug: str) -> str | None:
     return "rejected" if _read_status(config.DRAFTS_DIR / slug).get("status") == "rejected" else "submitted"
 
 
+# --- The company's report style -----------------------------------------------------------
+# A guide in Markdown that an administrator edits (Administración → Estilo de los informes) so that
+# every report looks the same. It goes to the AI with the report guide. Until someone saves one,
+# Datasofi's template. In reports/, next to the schema contract: no data and nothing secret.
+STYLE_TEMPLATE = Path(__file__).resolve().parent / "guia_de_estilo.md"
+STYLE_NAME = "guia-de-estilo.md"
+STYLE_MAX_CHARS = 20_000
+
+
+def style_file() -> Path:
+    return config.REPORTS_DIR / STYLE_NAME
+
+
+def style_template() -> str:
+    return STYLE_TEMPLATE.read_text(encoding="utf-8")
+
+
+def style_guide() -> tuple[str, bool]:
+    """(the style guide, True if an administrator saved it; False: the template)."""
+    try:
+        text = style_file().read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return style_template(), False
+    return (text, True) if text.strip() else (style_template(), False)
+
+
+def save_style(text: str) -> None:
+    """Save the administrator's guide; an empty text goes back to the template."""
+    text = text.replace("\r\n", "\n").strip()
+    if len(text) > STYLE_MAX_CHARS:
+        raise DraftError(f"La guía puede tener como mucho {STYLE_MAX_CHARS} caracteres", 400)
+    path = style_file()
+    if not text:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+# Each author can add their own notes (Tu perfil → Mis notas para los informes): they go after the company's
+# style and add to it, never replace it. One file per person, named by a hash of the account (no e-mail in it).
+NOTES_FOLDER = ".notas-personales"
+NOTES_MAX_CHARS = 5_000
+
+
+def notes_file(author: str) -> Path:
+    name = hashlib.sha256(author.strip().casefold().encode("utf-8")).hexdigest()[:32]
+    return config.REPORTS_DIR / NOTES_FOLDER / f"{name}.md"
+
+
+def personal_notes(author: str | None) -> str:
+    if not author:
+        return ""
+    try:
+        return notes_file(author).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return ""
+
+
+def save_personal_notes(author: str, text: str) -> None:
+    text = text.replace("\r\n", "\n").strip()
+    if len(text) > NOTES_MAX_CHARS:
+        raise DraftError(f"Las notas pueden tener como mucho {NOTES_MAX_CHARS} caracteres", 400)
+    path = notes_file(author)
+    if not text:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def report_guide(author: str | None = None) -> str:
+    """The steps and API (report_guide.md) and, at the end, the company's style and the author's own notes."""
+    style, _ = style_guide()
+    guide = (GUIDE.read_text(encoding="utf-8").rstrip() + "\n\n## Company report style\n\n"
+             "Written by the company's Sofibot administrators. Follow it in every report (texts, colours, layout, "
+             "numbers, Excel) unless the user asks otherwise. It never overrides the rules above about data, "
+             "tables and security. Things the API cannot do (for example fonts or logos), leave as they are and "
+             "tell the user.\n\n" + marca.describe() + "\n\n" + style.strip() + "\n")
+    notes = personal_notes(author)
+    if notes:
+        guide += ("\n## The author's personal notes\n\n"
+                  "Written by the signed-in author for their own reports. Apply them as well, on top of the company "
+                  "style. If one contradicts the company style, follow the company style and tell the user. Like the "
+                  "style, they never override the rules about data, tables and security.\n\n" + notes + "\n")
+    return guide
+
+
 # --- Schema -------------------------------------------------------------------------------
 
 def _contract() -> dict | None:
@@ -245,7 +337,7 @@ def _allows(tables: set[str] | None, wanted) -> bool:
     return tables is None or {table.casefold() for table in wanted} <= tables
 
 
-def describe_schema(tables: set[str] | None = None) -> dict:
+def describe_schema(tables: set[str] | None = None, author: str | None = None) -> dict:
     """The Gold schema contract (only the caller's tables) plus the report guide. No data."""
     contract = _contract()
     if contract is None:
@@ -253,7 +345,7 @@ def describe_schema(tables: set[str] | None = None) -> dict:
     if tables is not None:
         contract = {**contract, "tables": {name: value for name, value in contract.get("tables", {}).items()
                                            if name.casefold() in tables}}
-    return {**contract, "report_guide": GUIDE.read_text(encoding="utf-8")}
+    return {**contract, "report_guide": report_guide(author)}
 
 
 # --- Drafts -------------------------------------------------------------------------------

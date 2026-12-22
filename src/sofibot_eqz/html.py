@@ -11,6 +11,7 @@ from typing import Any, Iterable
 
 from .dynamic import (DATE_KINDS, DYNAMIC_CSS, DYNAMIC_JS, KPI_FORMATS, Dataset, DynamicChart, DynamicKPI,
                       DynamicTable, Filter, chart_traces, evaluate, format_value, label as category_label, plain)
+from . import marca
 from .excel import FORMATS, infer_format
 from .formatting import MONTHS, display_value, excel_value, grouped as _grouped  # noqa: F401
 
@@ -46,6 +47,7 @@ LABELS = {
         "grain": "one row per {grain}", "derived": "derived from", "architecture": "See it in the warehouse architecture",
         "excel": "Excel", "download_filtered": "Download the rows shown, with the current filters and order, as an Excel sheet",
         "download_table": "Download this table as an Excel sheet", "download_chart": "Download the chart data as an Excel sheet",
+        "size": "{title}: size", "taller": "Taller", "shorter": "Shorter", "wider": "Full width",
         "category": "Category", "value": "Value", "series": "Series",
         "filters": "Filters", "from": "{label} from", "to": "to", "reset": "Reset filters",
         "granularity": "{title}: granularity", "active": "({count} active)",
@@ -59,6 +61,7 @@ LABELS = {
         "grain": "una fila por {grain}", "derived": "deriva de", "architecture": "Verla en la arquitectura del warehouse",
         "excel": "Excel", "download_filtered": "Descargar en una hoja de Excel las filas que se ven, con los filtros y el orden actuales",
         "download_table": "Descargar esta tabla en una hoja de Excel", "download_chart": "Descargar los datos del gráfico en una hoja de Excel",
+        "size": "{title}: tamaño", "taller": "Más alta", "shorter": "Más baja", "wider": "Ancho completo",
         "category": "Categoría", "value": "Valor", "series": "Serie",
         "filters": "Filtros", "from": "{label} desde", "to": "hasta", "reset": "Quitar filtros",
         "granularity": "{title}: granularidad", "active": "({count} activos)",
@@ -596,9 +599,17 @@ class Report:
                                       for position, (name, column) in enumerate(component.granularity.items()))
                     controls = f'<div class="chart-controls" role="group" aria-label="{escape(label, quote=True)}">{buttons}</div>'
                 download =self._download_button("download_chart", chart=chart_id) if component.download else ""
+                # Whoever reads the report can make a chart taller, shorter or as wide as the page (long labels);
+                # the corner of the chart can also be dragged. Nothing is saved: it is only for this reading.
+                text = LABELS[self.lang]
+                sizes = [("shorter", "−"), ("taller", "+")] + ([("wider", "⇔")] if not width_class else [])
+                size = (f'<div class="chart-size" role="group" aria-label="{escape(text["size"].format(title=component.title), quote=True)}">'
+                        + "".join(f'<button type="button" data-resize="{chart_id}" data-size="{key}" title="{escape(text[key], quote=True)}" '
+                                  f'aria-label="{escape(text[key], quote=True)}"{" aria-pressed=" + chr(34) + "false" + chr(34) if key == "wider" else ""}>'
+                                  f'{symbol}</button>' for key, symbol in sizes) + "</div>")
                 chart_header = (
                     f'<div class="chart-header"><h2>{escape(component.title)}</h2>'
-                    f'<div class="head-actions">{controls}{download}</div></div>'
+                    f'<div class="head-actions">{controls}{size}{download}</div></div>'
                 )
                 html_parts.append(
                     f'<article class="panel {width_class}">{chart_header}<div id="{chart_id}" '
@@ -610,8 +621,11 @@ class Report:
                     "plot_bgcolor": "white",
                     "font": {"family": "Roboto, Arial, sans-serif", "color": "#2C3968"},
                     "colorway": ["#2C3968", "#D16B1B", "#279CDB", "#5DAEAB", "#8BB8EF", "#E8C295", "#8DD9BD", "#B9DEF5"],
-                    "xaxis": {"gridcolor": "#eef2f7", "linecolor": "#dfe5ee"},
-                    "yaxis": {"gridcolor": "#eef2f7", "zerolinecolor": "#dfe5ee"},
+                    # automargin: the axes make room for long labels instead of cutting them.
+                    "xaxis": {"gridcolor": "#eef2f7", "linecolor": "#dfe5ee", "automargin": True,
+                              **component.layout.get("xaxis", {})},
+                    "yaxis": {"gridcolor": "#eef2f7", "zerolinecolor": "#dfe5ee", "automargin": True,
+                              **component.layout.get("yaxis", {})},
                     "legend": {
                         "orientation": "h",
                         "yanchor": "bottom",
@@ -619,7 +633,7 @@ class Report:
                         "xanchor": "left",
                         "x": 0.02,
                     },
-                    **component.layout,
+                    **{key: value for key, value in component.layout.items() if key not in ("xaxis", "yaxis")},
                 }
                 charts.append(
                     {
@@ -760,15 +774,25 @@ class Report:
         labels = _json_for_script({key: text[key] for key in ("search", "close", "matches", "category", "value", "series",
                                                                "all", "active")}
                                   | {"report": self.title, "formats": FORMATS, "lang": self.lang, "months": MONTHS[self.lang]})
+        # The company brand (marca.py): its colours instead of Datasofi's, and its logo where it chose.
+        brand = marca.load()
+        colours = brand["colores"]
+        chart_payload, dynamic = marca.recolour(chart_payload, colours), marca.recolour(dynamic, colours)
+        company = escape(brand["nombre"] or "Logo", quote=True)
+        logo = f"assets/marca.{brand['logo'].suffix[1:]}" if brand["logo"] else ""
+        top_logo = (f'<span class="company-logo"><img src="{logo}" alt="{company}"></span>' if logo and brand["lugar"] in ("barra", "ambos")
+                    else '<img src="assets/datasofi-white.png" alt="Datasofi" width="70" height="34">')
+        head_logo = (f'<span class="company-logo head-logo"><img src="{logo}" alt="{company}"></span>'
+                     if logo and brand["lugar"] in ("cabecera", "ambos") else "")
         return f"""<!doctype html>
 <html lang="{self.lang}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(self.title)}</title><script src="plotly.min.js"></script>
-<style>{REPORT_CSS}{DYNAMIC_CSS}</style></head><body>
-<header class="topbar"><div class="topbar-inner"><a class="brand" href="/dashboard"><img src="assets/datasofi-white.png" alt="Datasofi" width="70" height="34"><span class="brand-divider" aria-hidden="true"></span><span class="brand-product">Sofibot <strong>Reports</strong></span></a>
+<style>{marca.recolour(REPORT_CSS + DYNAMIC_CSS, colours)}</style></head><body>
+<header class="topbar"><div class="topbar-inner"><a class="brand" href="/dashboard">{top_logo}<span class="brand-divider" aria-hidden="true"></span><span class="brand-product">Sofibot <strong>Reports</strong></span></a>
 <a class="back" href="/dashboard">← {escape(text["back"])}</a></div></header>
 <main>
-<header class="report-head"><h1>{escape(self.title)}</h1><p>{escape(self.description)}</p>{subtitle}{nav}</header>
+<header class="report-head">{head_logo}<h1>{escape(self.title)}</h1><p>{escape(self.description)}</p>{subtitle}{nav}</header>
 {filters}{kpis}<section class="grid">{components_html}</section>{notes_section}
 <footer>{escape(text["generated"].format(when=generated))}</footer></main>
 <dialog class="table-dialog" id="table-dialog" aria-labelledby="table-dialog-title"><div class="dialog-head"><h2 id="table-dialog-title"></h2><button type="button" class="dialog-close" aria-label="{escape(text["close"], quote=True)}">×</button></div>
@@ -792,6 +816,9 @@ class Report:
             if source.is_file():
                 (output_dir / target).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, output_dir / target)
+        logo = marca.logo()
+        if logo is not None:
+            shutil.copyfile(logo, output_dir / "assets" / f"marca{logo.suffix}")
         return index_path
 
 
@@ -811,6 +838,8 @@ code{font-family:Consolas,'Cascadia Mono',monospace;font-size:.92em}
 .topbar-inner{max-width:1280px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 24px;min-height:64px}
 .brand{display:flex;align-items:center;gap:14px;color:#fff;text-decoration:none}
 .brand img{height:34px;width:auto;display:block}
+.company-logo{display:flex;align-items:center;background:#fff;border-radius:8px;padding:4px 10px}.company-logo img{height:30px;max-width:160px;object-fit:contain}
+.report-head .head-logo{position:relative;z-index:1;float:right;margin:0 0 12px 18px;padding:8px 14px}.report-head .head-logo img{height:48px;max-width:200px}
 .brand-divider{width:1px;height:28px;background:#ffffff4d}
 .brand-product{font-size:15px;white-space:nowrap}
 .back{color:#dfe5f3;text-decoration:none;font-size:14px;font-weight:500;padding:9px 14px;border-radius:9px;white-space:nowrap}
@@ -836,7 +865,10 @@ main{max-width:1280px;margin:auto;padding:28px 24px 56px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .panel{position:relative;padding:16px;min-width:0}
 .wide{grid-column:1/-1}
-.chart{width:100%}
+.chart{width:100%;min-height:200px;resize:vertical;overflow:hidden}
+.chart-size{display:flex;gap:4px}.chart-size button{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--blue);font:600 15px/1 Roboto,Arial,sans-serif;cursor:pointer}
+.chart-size button:hover,.chart-size button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+@media print{.chart-size{display:none}.chart{resize:none}}
 .chart-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:4px 6px 0}
 .chart-header h2,.table-head h2,.notes h2{margin:0;font-size:18px;line-height:32px}
 .chart-controls{display:flex;flex:0 0 auto;padding:3px;background:#e9edf6;border-radius:9px}
@@ -894,6 +926,19 @@ footer{margin-top:20px;font-size:13px;color:var(--muted)}
 """
 
 REPORT_JS = """const config={responsive:true,displaylogo:false};charts.forEach(c=>Plotly.newPlot(c.id,c.traces,c.layout,config));
+(()=>{  // a chart's size: its buttons, or dragging its bottom right corner; Plotly follows the new size
+  const redraw=el=>{if(el&&el.data)Plotly.Plots.resize(el);};
+  if(window.ResizeObserver){const seen=new ResizeObserver(items=>items.forEach(item=>redraw(item.target)));
+    document.querySelectorAll('.chart').forEach(el=>seen.observe(el));}
+  document.querySelectorAll('[data-resize]').forEach(button=>button.addEventListener('click',()=>{
+    const el=document.getElementById(button.dataset.resize);if(!el)return;
+    const height=el.getBoundingClientRect().height;
+    if(button.dataset.size==='taller')el.style.height=Math.min(height+120,1600)+'px';
+    if(button.dataset.size==='shorter')el.style.height=Math.max(height-120,200)+'px';
+    if(button.dataset.size==='wider'){const panel=el.closest('.panel'),wide=panel.classList.toggle('wide');button.setAttribute('aria-pressed',String(wide));}
+    redraw(el);
+  }));
+})();
 document.querySelectorAll('.chart-controls button').forEach(button=>button.addEventListener('click',()=>{
   const chart=charts.find(item=>item.id===button.dataset.chart);if(!chart||!chart.views)return;
   const patch=chart.viewLayouts?.[button.dataset.view]||{};
