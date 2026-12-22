@@ -284,7 +284,8 @@ informes de la empresa con **plantillas**. Cada plantilla tiene:
   así que su licencia tiene que permitirlo; en el Excel se usa Arial). Sofibot los pone solo
   al generar cada informe, en la página y en el Excel.
 - **Guía de estilo**, en Markdown: textos, orden de la página, formato de los números, hojas
-  del Excel… La IA la recibe con la guía para escribir informes (`report_guide`) y la sigue.
+  del Excel… Se escribe en la página o se **importa** un fichero `.md` del ordenador. La IA la
+  recibe con la guía para escribir informes (`report_guide`) y la sigue.
 
 Solo una plantilla está **en uso**: la que se aplica a los informes. Los informes ya
 publicados cambian la próxima vez que se generan. Con las plantillas se puede:

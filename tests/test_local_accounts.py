@@ -587,7 +587,7 @@ def test_an_administrator_manages_style_templates(local_portal):
     new = created.headers["location"].split("/admin/estilo/")[1].split("?")[0]
     assert plantillas.info(new)["nombre"] == "Ejemplo 2027" and plantillas.active_id() == datasofi
     editor = local_portal.get(f"/admin/estilo/{new}").text
-    assert "Guardar como plantilla nueva" in editor and "Todavía no hay versiones anteriores" in editor
+    assert "Guardar como plantilla nueva" in editor and "Todavía no hay versiones anteriores" in editor and 'id="importar-guia"' in editor
     fields = {"csrf": csrf(editor), "accion": "guardar", "plantilla": "Ejemplo 2027", "empresa": "Ejemplo S.A.",
               "lugar": "cabecera", "letra": "georgia", "guia": "## Textos\n\n<script>alert(1)</script> **azul**",
               "logo": "data:image/png;base64," + base64.b64encode(png()).decode(),

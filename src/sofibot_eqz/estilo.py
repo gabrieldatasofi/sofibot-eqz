@@ -109,11 +109,11 @@ def templates_page(request: Request, mensaje: str = ""):
 sigue su guía de estilo. Las demás quedan guardadas para probar ideas o volver a ellas. Los informes ya publicados cambian
 la próxima vez que se generen.</p>
 {ui.outcome(mensaje)}
-<div class="actions"><a class="button primary" href="#nueva">Crear una plantilla nueva</a>{merge}</div>
+{f'<div class="actions">{merge}</div>' if merge else ""}
 <section class="template-grid">{cards}</section>
 <section class="panel" id="nueva"><h2>Crear una plantilla nueva</h2>
 <form method="post" action="/admin/estilo/nueva" class="inline-form"><input type="hidden" name="csrf" value="{token}">
-<label>Nombre<input type="text" name="nombre" maxlength="{plantillas.NAME_MAX}" required placeholder="Por ejemplo, Equivalenza 2027"></label>
+<label>Nombre<input type="text" name="nombre" maxlength="{plantillas.NAME_MAX}" required placeholder="Por ejemplo, Informes 2027"></label>
 <label>Empezar desde<select name="desde">{options}</select></label>
 <div class="actions"><button class="primary">Crear y editar</button></div></form></section>
 {ui.fold("Cómo funcionan las plantillas", """<ul><li><b>Editar</b> una plantilla y <b>Guardar</b> la sobrescribe; la versión
@@ -264,6 +264,13 @@ const paint=()=>{form.querySelectorAll('input[type=color]').forEach((input,i)=>s
 const type=()=>{sample.style.fontFamily=font.selectedOptions[0].dataset.stack;form.querySelector('.own-font').hidden=font.value!=='propia';};
 form.querySelectorAll('input[type=color]').forEach(input=>input.addEventListener('input',paint));
 font.addEventListener('change',type);type();
+const importer=document.getElementById('importar-guia'),guide=document.getElementById('guia'),said=document.getElementById('importada');
+importer.addEventListener('change',()=>{const chosen=importer.files[0];if(!chosen)return;
+  if(chosen.size>200000){said.textContent='El fichero es demasiado grande para una guía de estilo.';return;}
+  chosen.text().then(text=>{if(text.length>guide.maxLength){said.textContent='La guía puede tener como mucho '+guide.maxLength+' caracteres; este fichero tiene '+text.length+'.';return;}
+    guide.value=text.replace(/\\r\\n/g,'\\n');said.textContent='Importado «'+chosen.name+'». Revísalo y pulsa «Guardar» (o «Guardar como plantilla nueva»).';
+    guide.focus();}).catch(()=>{said.textContent='No se ha podido leer el fichero.';});
+  importer.value='';});
 file.addEventListener('change',()=>{const chosen=file.files[0];if(!chosen)return;const reader=new FileReader();
   reader.onload=()=>{hidden.value=reader.result;sample.querySelectorAll('img.logo').forEach(img=>{img.src=reader.result;img.hidden=false;});};
   reader.readAsDataURL(chosen);});
@@ -316,7 +323,7 @@ def editor(request: Request, template_id: str, message: str = "", typed: dict | 
 <section class="panel" id="marca-empresa"><h2>Logo, colores y letra</h2>
 <p>Sofibot los pone solo en los informes, en la página y en el Excel: no hace falta pedírselo a la IA.</p>
 <div class="split"><div>
-<label>Nombre de la empresa<input type="text" name="empresa" maxlength="80" value="{escape(get('empresa', brand['nombre']), quote=True)}" placeholder="Por ejemplo, Equivalenza"></label>
+<label>Nombre de la empresa<input type="text" name="empresa" maxlength="80" value="{escape(get('empresa', brand['nombre']), quote=True)}" placeholder="El nombre que se lee si el logo no carga"></label>
 <label>Logo (PNG o JPG, hasta {marca.LOGO_MAX_BYTES // 1000} KB; mejor con fondo transparente)<input type="file" id="fichero-logo" accept="image/png,image/jpeg"></label>
 {remove_logo}
 <fieldset><legend>Dónde va el logo</legend>{places}</fieldset>
@@ -331,6 +338,9 @@ cualquier ordenador: usad una letra cuya licencia lo permita. En el Excel se usa
 <div class="split"><div>
 <p>La IA la lee cada vez que escribe un informe y la sigue: textos, orden de la página, números y Excel. Se escribe en
 <b>Markdown</b>: <code>##</code> para cada apartado, <code>-</code> para las listas y <code>**negrita**</code>.</p>
+<div class="import-guide"><label class="button" for="importar-guia">Importar un fichero Markdown…</label>
+<input type="file" id="importar-guia" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+<span class="meta" id="importada" role="status">Sustituye el texto de abajo; no se guarda hasta que pulses «Guardar».</span></div>
 <label for="guia" class="sr">Guía de estilo en Markdown</label>
 <textarea id="guia" name="guia" rows="26" spellcheck="true" maxlength="{plantillas.GUIDE_MAX_CHARS}">{escape(guide_text)}</textarea>
 </div><div><h3>Así la lee la IA</h3><div class="doc style-preview">{render_markdown(escape(plantillas.guide(template_id), quote=False))}</div>

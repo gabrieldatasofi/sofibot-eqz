@@ -303,6 +303,7 @@ button.link{border:0;background:none;padding:0;color:var(--link);text-decoration
 ul.history{list-style:none;padding:0;margin:0}ul.history li{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 button.link.danger{color:#b42318}
 @media(max-width:700px){.merge-texts{grid-template-columns:1fr}}
+.import-guide{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}.import-guide .button{cursor:pointer}
 .style-preview{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 20px 12px;max-height:560px;overflow:auto}
 form.network label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4}form.network input{margin-top:3px;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
