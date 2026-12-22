@@ -113,7 +113,10 @@ def stack(template_id: str, brand: dict) -> str:
 
 def sample(template_id: str, brand: dict, title: str = "Ventas por tienda", id: str = "") -> str:
     """A small picture of a report in the template's brand: bar, header and the four colours."""
-    style = ";".join(f"--c{i + 1}:{c}" for i, c in enumerate(brand["colores"])) + f";font-family:{stack(template_id, brand)}"
+    style = (";".join(f"--c{i + 1}:{c}" for i, c in enumerate(brand["colores"])) + f";font-family:{stack(template_id, brand)}"
+             + f";background:{brand['pagina']['pagina']};--card:{brand['pagina']['tarjeta']};--ink:{brand['pagina']['texto']}"
+             + (f";--bar:{marca.mix(brand['pagina']['pagina'], '#000000', 0.3)};--head:{brand['pagina']['tarjeta']}"
+                if marca.dark(brand) else ""))
     logo = (f'<img class="logo" src="/informes/estilo/{template_id}/logo?v={brand["logo"].stat().st_mtime_ns}" alt="">'
             if brand["logo"] is not None else '<img class="logo" alt="" hidden>')
     return f"""<div class="brand-sample"{f' id="{id}"' if id else ""} style="{escape(style, quote=True)}" aria-hidden="true">
@@ -680,6 +683,9 @@ def editor(request: Request, template_id: str, message: str = "", typed: dict | 
     guide_text = get("guia", plantillas.guide(template_id))
     colours = "".join(f'<label class="colour"><input type="color" name="color{i + 1}" value="{escape(get(f"color{i + 1}", c).lower())}"> {escape(n)}</label>'
                       for i, (c, n) in enumerate(zip(brand["colores"], COLOUR_NAMES)))
+    page_names = {"pagina": "Fondo de la página", "tarjeta": "Fondo de las tarjetas", "texto": "Texto"}
+    page_colours = "".join(f'<label class="colour"><input type="color" name="{key}" value="{escape(get(key, brand["pagina"][key]).lower())}"> '
+                           f'{escape(name)}</label>' for key, name in page_names.items())
     place = get("lugar", brand["lugar"])
     places = "".join(f'<label><input type="radio" name="lugar" value="{key}"{" checked" if key == place else ""}> {escape(text)}</label>'
                      for key, text in marca.PLACES.items())
@@ -731,6 +737,8 @@ un informe de prueba, por ejemplo: «Crea un borrador de informe de ventas sigui
 <p class="meta">{"Ya hay una guardada. " if brand["fichero_letra"] else ""}Va dentro de cada informe para que se vea igual en
 cualquier ordenador: usad una letra cuya licencia lo permita. En el Excel se usa Arial.</p></div>
 <fieldset><legend>Colores, en el orden en que se usan en las gráficas</legend>{colours}</fieldset>
+<fieldset><legend>La página</legend>{page_colours}<p class="meta">Con tarjetas oscuras el informe es oscuro: elige un texto
+claro. Si el texto no se lee sobre las tarjetas, no se guarda.</p></fieldset>
 </div><div>{sample(template_id, brand, id="muestra")}</div></div></section>
 <section class="panel" id="guia-estilo"><h2>Guía de estilo</h2>
 <div class="split"><div>
@@ -776,7 +784,7 @@ def editor_page(template_id: str, request: Request, mensaje: str = ""):
     if not plantillas.exists(template_id):
         return refused(request, HTTPException(404, "Esa plantilla no existe."))
     if plantillas.fixed(template_id):
-        return go("/informes/estilo/plantillas", "La plantilla de Datasofi no se puede cambiar: pulsa «Duplicar» y cambia la copia.")
+        return go("/informes/estilo/plantillas", "Esta plantilla viene con Sofibot y no se puede cambiar: pulsa «Duplicar» y cambia la copia.")
     return editor(request, template_id, mensaje)
 
 
@@ -801,7 +809,7 @@ async def save_template(template_id: str, request: Request):
     if not plantillas.exists(template_id):
         return refused(request, HTTPException(404, "Esa plantilla no existe."))
     if plantillas.fixed(template_id):
-        return go("/informes/estilo/plantillas", "La plantilla de Datasofi no se puede cambiar: pulsa «Duplicar» y cambia la copia.")
+        return go("/informes/estilo/plantillas", "Esta plantilla viene con Sofibot y no se puede cambiar: pulsa «Duplicar» y cambia la copia.")
     value = lambda name: (fields.get(name) or [""])[0]  # noqa: E731
     logo_wrong, font_wrong = "El logo tiene que ser una imagen PNG o JPG", "La letra tiene que ser un fichero .woff2, .woff, .ttf u .otf"
 
@@ -810,7 +818,8 @@ async def save_template(template_id: str, request: Request):
             marca.save_font(decoded(value("fichero_letra"), font_wrong))
         elif value("letra") == "propia" and marca.font_file() is None:
             raise marca.BrandError("Para usar la letra de la empresa, sube su fichero")
-        marca.save(value("empresa"), value("lugar"), [value(f"color{i}") for i in range(1, 5)], value("letra") or "roboto")
+        page = {key: value(key) for key in marca.PAGE} if all(value(key) for key in marca.PAGE) else None
+        marca.save(value("empresa"), value("lugar"), [value(f"color{i}") for i in range(1, 5)], value("letra") or "roboto", page)
         if value("logo"):
             if not value("logo").startswith("data:image/"):
                 raise marca.BrandError(logo_wrong)

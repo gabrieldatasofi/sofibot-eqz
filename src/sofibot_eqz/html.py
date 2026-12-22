@@ -725,6 +725,7 @@ class Report:
     def _render_components(self) -> tuple[str, list[dict[str, Any]]]:
         html_parts: list[str] = []
         charts: list[dict[str, Any]] = []
+        paint = marca.chart_colours(marca.load())  # the template's card and text colours (light or dark page)
         for index, component in enumerate(self.components):
             width_class = "wide" if component.width == "full" else ""
             if isinstance(component, DynamicTable):
@@ -778,15 +779,15 @@ class Report:
                 )
                 layout = {
                     "margin": {"l": 65, "r": 25, "t": 78, "b": 65},
-                    "paper_bgcolor": "white",
-                    "plot_bgcolor": "white",
-                    "font": {"family": "Roboto, Arial, sans-serif", "color": "#2C3968"},
+                    "paper_bgcolor": paint["fondo"],
+                    "plot_bgcolor": paint["fondo"],
+                    "font": {"family": "Roboto, Arial, sans-serif", "color": paint["texto"]},
                     **({"separators": ",."} if self.lang == "es" else {}),
                     "colorway": ["#2C3968", "#D16B1B", "#279CDB", "#5DAEAB", "#8BB8EF", "#E8C295", "#8DD9BD", "#B9DEF5"],
                     # automargin: the axes make room for long labels instead of cutting them.
-                    "xaxis": {"gridcolor": "#eef2f7", "linecolor": "#dfe5ee", "automargin": True,
+                    "xaxis": {"gridcolor": paint["rejilla"], "linecolor": paint["linea"], "automargin": True,
                               **component.layout.get("xaxis", {})},
-                    "yaxis": {"gridcolor": "#eef2f7", "zerolinecolor": "#dfe5ee", "automargin": True,
+                    "yaxis": {"gridcolor": paint["rejilla"], "zerolinecolor": paint["linea"], "automargin": True,
                               **component.layout.get("yaxis", {})},
                     "legend": {
                         "orientation": "h",
@@ -967,7 +968,7 @@ class Report:
 <html lang="{self.lang}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(self.title)}</title><script src="plotly.min.js"></script>
-<style>{marca.font_face(brand)}{marca.restyle(REPORT_CSS + DYNAMIC_CSS, brand)}</style></head><body>
+<style>{marca.font_face(brand)}{marca.restyle(REPORT_CSS + DYNAMIC_CSS, brand)}{marca.page_css(brand)}</style></head><body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/dashboard">{top_logo}<span class="brand-divider" aria-hidden="true"></span><span class="brand-product">Sofibot <strong>Reports</strong></span></a>
 <a class="back" href="/dashboard">← {escape(text["back"])}</a></div></header>
 <main>

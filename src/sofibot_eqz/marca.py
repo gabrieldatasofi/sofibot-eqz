@@ -16,6 +16,8 @@ import re
 from . import plantillas
 
 DATASOFI = ["#2C3968", "#D16B1B", "#279CDB", "#5DAEAB"]  # main, second, third, fourth
+# The page: its background, the cards' (KPIs, charts, tables) and the text. Dark cards: a dark page (page_css)
+PAGE = {"pagina": "#F4F7FB", "tarjeta": "#FFFFFF", "texto": "#2C3968"}
 PLACES = {"barra": "En la barra de arriba, en lugar del logo de Datasofi",
           "cabecera": "En la cabecera del informe, a la derecha del título",
           "ambos": "En los dos sitios"}
@@ -80,8 +82,10 @@ def load() -> dict:
     font = saved.get("letra") if saved.get("letra") in FONTS else "roboto"
     if font == "propia" and font_path is None:
         font = "roboto"
+    page = {key: (saved.get(key) if isinstance(saved.get(key), str) and HEX.fullmatch(saved.get(key)) else value).upper()
+            for key, value in PAGE.items()}
     return {"nombre": name[:80], "lugar": place, "colores": [c.upper() for c in colours], "letra": font,
-            "logo": logo(), "fichero_letra": font_path}
+            "logo": logo(), "fichero_letra": font_path, "pagina": page}
 
 
 def font_file() -> Path | None:
@@ -132,7 +136,7 @@ def logo_size(path: Path) -> tuple[int, int] | None:
 def custom() -> bool:
     brand = load()
     return (brand["logo"] is not None or brand["colores"] != DATASOFI or bool(brand["nombre"])
-            or brand["letra"] != "roboto" or brand["fichero_letra"] is not None)
+            or brand["letra"] != "roboto" or brand["fichero_letra"] is not None or brand["pagina"] != PAGE)
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -142,14 +146,21 @@ def _write(path: Path, data: bytes) -> None:
     os.replace(temporary, path)
 
 
-def save(name: str, place: str, colours: list[str], font: str = "roboto") -> None:
+def save(name: str, place: str, colours: list[str], font: str = "roboto", page: dict | None = None) -> None:
+    """page: {"pagina", "tarjeta", "texto"} in HEX; None keeps the saved ones (Datasofi's if none)."""
     if place not in PLACES:
         raise BrandError("Elige dónde va el logo")
     if len(colours) != 4 or not all(HEX.fullmatch(c or "") for c in colours):
         raise BrandError("Los colores tienen que ser como #2C3968")
     if font not in FONTS:
         raise BrandError("Elige un tipo de letra de la lista")
-    data = {"nombre": name.strip()[:80], "lugar": place, "colores": [c.upper() for c in colours], "letra": font}
+    page = load()["pagina"] if page is None else page
+    if set(page) != set(PAGE) or not all(HEX.fullmatch(page[key] or "") for key in PAGE):
+        raise BrandError("Los colores de la página tienen que ser como #F4F7FB")
+    if contrast(page["texto"], page["tarjeta"]) < 4.5:
+        raise BrandError("El texto no se leería sobre las tarjetas: elige un texto más claro o más oscuro")
+    data = {"nombre": name.strip()[:80], "lugar": place, "colores": [c.upper() for c in colours], "letra": font,
+            **{key: page[key].upper() for key in PAGE}}
     _write(folder() / "marca.json", json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
@@ -182,6 +193,70 @@ def shade(colour: str, white: float) -> str:
     """The colour mixed with white (0: the same, 1: white), for gradients and soft backgrounds."""
     red, green, blue = (int(colour[i:i + 2], 16) for i in (1, 3, 5))
     return "#" + "".join(f"{round(c + (255 - c) * white):02X}" for c in (red, green, blue))
+
+
+def _luminance(colour: str) -> float:
+    def channel(value: int) -> float:
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    red, green, blue = (channel(int(colour[i:i + 2], 16)) for i in (1, 3, 5))
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG contrast ratio (1 to 21); 4.5 or more reads well."""
+    light, dark = sorted((_luminance(one), _luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def dark(brand: dict) -> bool:
+    return _luminance(brand["pagina"]["tarjeta"]) < 0.25
+
+
+def mix(colour: str, other: str, amount: float) -> str:
+    """colour moved towards other (0: the same, 1: other)."""
+    one = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    two = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(a + (b - a) * amount):02X}" for a, b in zip(one, two))
+
+
+def page_css(brand: dict) -> str:
+    """The page's own colours over the report's style sheet (html.REPORT_CSS). Nothing for Datasofi's."""
+    page, main = brand["pagina"], brand["colores"][0]
+    # The top bar and the title band carry white text: on a dark page, or with a light main colour, darker ones
+    bands = ""
+    if dark(brand):
+        bar = mix(page["pagina"], "#000000", 0.3)
+        bands = (f".topbar{{background:{bar}}}.report-head{{background:linear-gradient(120deg,{page['tarjeta']} 0%,"
+                 f"{mix(page['tarjeta'], main, 0.35)} 140%);border:1px solid {mix(page['tarjeta'], page['texto'], 0.16)}}}")
+    elif contrast("#FFFFFF", main) < 3:
+        bar = mix(main, "#000000", 0.55)
+        bands = (f".topbar{{background:{bar}}}.report-head{{background:linear-gradient(120deg,{bar} 0%,"
+                 f"{mix(bar, main, 0.5)} 140%)}}")
+    if page == PAGE:
+        return bands
+    card, text, back = page["tarjeta"], page["texto"], page["pagina"]
+    line, muted, soft = mix(card, text, 0.16), mix(text, card, 0.35), mix(card, text, 0.06)
+    css = (f":root{{--line:{line};--muted:{muted};--soft:{back}}}"
+           f"body{{background:{back};color:{text}}}a{{color:{text}}}"
+           f".kpi,.panel,.notes,.filters,.table-dialog{{background:{card};border-color:{line};color:{text}}}"
+           f".kpi strong,.panel h2,.notes h2,.notes li,.making-of dd,td,.summary-rows dd,.chart-header h2{{color:{text}}}"
+           f".chart-size button,.button,.dialog-close,.filter input,.filter select,.dialog-tools input,.chart-controls button,"
+           f".source-strip code{{background:{soft};color:{text};border-color:{line}}}"
+           f".chart-size button:hover,.chart-size button[aria-pressed=true]{{background:{text};color:{card}}}"
+           f"thead th,tbody tr:hover td{{background:{soft}}}th,td{{border-color:{line}}}")
+    css += bands
+    if dark(brand):
+        css += (":root{--ok:#5FD394;--bad:#FF8A80;--shadow:0 10px 30px #0000004d}"
+                f".source-strip{{background:{soft};border-color:{line};color:{text}}}.source-link{{color:{text}}}")
+    return css
+
+
+def chart_colours(brand: dict) -> dict:
+    """What the charts take from the page: background, text and grid (html.Report)."""
+    page = brand["pagina"]
+    return {"fondo": page["tarjeta"], "texto": page["texto"], "rejilla": mix(page["tarjeta"], page["texto"], 0.1),
+            "linea": mix(page["tarjeta"], page["texto"], 0.2)}
 
 
 def recolour(text: str, colours: list[str]) -> str:
@@ -222,7 +297,10 @@ def describe() -> str:
     names = ("main", "second", "third", "fourth")
     colours = ", ".join(f"{n} {c}" for n, c in zip(names, brand["colores"]))
     who = f' of {brand["nombre"]}' if brand["nombre"] else ""
-    return (f"Sofibot applies the company brand{who} by itself when the report is built: "
+    page = brand["pagina"]
+    shade_note = (f" The page is dark (background {page['pagina']}, cards {page['tarjeta']}, text {page['texto']}): "
+                  "Sofibot paints it; never set white backgrounds or dark text in the charts." if dark(brand) else "")
+    return (shade_note.strip() + (" " if shade_note else "") + f"Sofibot applies the company brand{who} by itself when the report is built: "
             f"{'the company logo, ' if brand['logo'] else ''}the font ({FONTS[brand['letra']][0]}), header and table "
             "colours, and chart colours in this order: "
             f"{colours}. Do not set other colours unless the style below or the user asks; to colour one series, "

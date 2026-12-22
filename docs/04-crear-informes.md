@@ -307,9 +307,21 @@ plantillas se puede:
   A, el de B, los dos o ninguno, y lo mismo con los colores, la letra y el logo. Se crea una
   plantilla nueva, sin poner en uso.
 
-La **«Plantilla de Datasofi»** viene con Sofibot y es **fija**: no se puede editar ni borrar, y
-su guía y su estilo son siempre los de la versión de Sofibot instalada. Sirve de ejemplo
-completo: para cambiarla, se **duplica** y se cambia la copia.
+Con Sofibot vienen tres plantillas **fijas**: no se pueden editar ni borrar, y su guía y su
+estilo son siempre los de la versión de Sofibot instalada. Para cambiar una, se **duplica** y se
+cambia la copia.
+
+- **Plantilla de Datasofi**: un informe para leer de arriba abajo, con fondo claro.
+- **Cuadro de mando claro**: tarjetas sobre fondo claro, 4 indicadores con su cambio y una
+  visualización distinta en cada tarjeta (combinada, ranking con valores, donut, comparación
+  con el año anterior, medidor, resumen).
+- **Cuadro de mando oscuro**: lo mismo sobre fondo oscuro, con texto claro.
+
+Cada plantilla tiene, además de los cuatro colores de las gráficas, los colores de **la
+página**: el fondo de la página, el de las tarjetas y el del texto. Con tarjetas oscuras el
+informe entero es oscuro (también las gráficas). No se guarda un texto que no se lea sobre las
+tarjetas. Si el color principal es muy claro, la barra de arriba y la cabecera se oscurecen
+para que se lea el texto blanco.
 
 Cualquier plantilla, también la de Datasofi, se puede **ocultar a la empresa**: deja de verla
 quien no gestiona plantillas y no se puede elegir. Los gestores la siguen viendo, agrupada en la

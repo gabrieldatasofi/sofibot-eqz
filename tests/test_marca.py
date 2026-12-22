@@ -23,7 +23,7 @@ def png(width=120, height=40) -> bytes:
 
 def test_without_a_brand_reports_keep_datasofi(folders, tmp_path):
     assert marca.load() == {"nombre": "", "lugar": "barra", "colores": marca.DATASOFI, "letra": "roboto",
-                            "logo": None, "fichero_letra": None}
+                            "logo": None, "fichero_letra": None, "pagina": marca.PAGE}
     page = Report("Ventas").render()
     assert "datasofi-white.png" in page and "<span class=\"company-logo" not in page and "#2C3968" in page
 
@@ -148,3 +148,30 @@ def test_the_editable_copy_earlier_versions_made_is_renamed(folders):
     plantillas.ensure()
     assert plantillas.info(earlier)["nombre"] == "Copia de la plantilla de Datasofi"
     assert plantillas.active_id() == earlier  # what was in use stays in use
+
+
+
+def test_dashboard_templates_come_with_sofibot(folders):
+    """A light and a dark dashboard template: fixed like Datasofi's, with their page colours and guide."""
+    from sofibot_eqz import plantillas
+    from sofibot_eqz.html import Chart
+
+    plantillas.ensure()
+    assert plantillas.fixed("panelclaro") and plantillas.fixed("panelnoche")
+    assert "Chart.donut" in plantillas.guide("panelclaro") and "oscuro" in plantillas.guide("panelnoche")
+    with marca.using(plantillas.folder("panelnoche")):
+        brand = marca.load()
+        assert marca.dark(brand) and marca.contrast(brand["pagina"]["texto"], brand["pagina"]["tarjeta"]) >= 4.5
+        report = Report("Cuadro", lang="es")
+        report.add_chart(Chart.bar("x", ["a"], [1]))
+        page = report.render()
+    assert "#222D4A" in page and "body{background:#18213A" in page and '"paper_bgcolor": "#222D4A"' in page.replace('":"', '": "')
+    with pytest.raises(plantillas.TemplateError):
+        plantillas.save("panelnoche", "nadie", "Otro", "x", lambda: None)
+    copy = plantillas.create("Mi cuadro", "gema", source="panelnoche")
+    assert "oscuro" in plantillas.guide(copy) and not plantillas.fixed(copy)
+    with marca.using(plantillas.folder(copy)):
+        with pytest.raises(marca.BrandError):  # dark text on dark cards does not read
+            marca.save("", "barra", marca.DATASOFI, "roboto", {"pagina": "#18213A", "tarjeta": "#222D4A", "texto": "#2C3968"})
+    index = plantillas.preview("panelclaro")
+    assert index.is_file() and "Margen sobre el objetivo" in index.read_text(encoding="utf-8")

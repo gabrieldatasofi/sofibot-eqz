@@ -34,6 +34,17 @@ TEMPLATE = Path(__file__).resolve().parent / "guia_de_estilo.md"
 # the current ones after an update). It can be duplicated, put in use, and hidden from the company.
 DATASOFI = "datasofi00"
 DATASOFI_NAME = "Plantilla de Datasofi"
+# Templates that come with Sofibot, like Datasofi's: fixed, their guide and brand are Sofibot's (current after
+# an update). id -> name, guide file next to this module, brand (marca.json) or None for Datasofi's defaults
+BUILT_IN = {
+    DATASOFI: (DATASOFI_NAME, "guia_de_estilo.md", None),
+    "panelclaro": ("Cuadro de mando claro", "guia_cuadro_claro.md",
+                   {"nombre": "", "lugar": "barra", "colores": ["#5B4BC4", "#3CC1B4", "#3D8BFD", "#F2A33A"], "letra": "roboto",
+                    "pagina": "#EEF1F7", "tarjeta": "#FFFFFF", "texto": "#1F2A44"}),
+    "panelnoche": ("Cuadro de mando oscuro", "guia_cuadro_oscuro.md",
+                   {"nombre": "", "lugar": "barra", "colores": ["#F5B83D", "#4EA8F2", "#43C6AC", "#EF6F6C"], "letra": "roboto",
+                    "pagina": "#18213A", "tarjeta": "#222D4A", "texto": "#E8ECF5"}),
+}
 _lock = threading.RLock()
 
 
@@ -92,16 +103,20 @@ def info(template_id: str) -> dict:
         raise TemplateError("Esa plantilla no existe") from exc
     return {"id": template_id, "nombre": str(data.get("nombre") or "Sin nombre")[:NAME_MAX],
             "cambiada": data.get("cambiada", ""), "por": data.get("por", ""), "en_uso": template_id == active_id(),
-            "fija": template_id == DATASOFI, "oculta": bool(data.get("oculta"))}
+            "fija": fixed(template_id), "oculta": bool(data.get("oculta"))}
 
 
 def fixed(template_id: str) -> bool:
-    return template_id == DATASOFI
+    return template_id in BUILT_IN
+
+
+def built_in_guide(template_id: str) -> str:
+    return (TEMPLATE.parent / BUILT_IN[template_id][1]).read_text(encoding="utf-8")
 
 
 def _refuse_fixed(template_id: str) -> None:
     if fixed(template_id):
-        raise TemplateError("La plantilla de Datasofi no se puede cambiar: duplícala y cambia la copia")
+        raise TemplateError("Esta plantilla viene con Sofibot y no se puede cambiar: duplícala y cambia la copia")
 
 
 def hidden(template_id: str) -> bool:
@@ -123,6 +138,8 @@ def set_hidden(template_id: str, value: bool) -> None:
 
 
 def guide(template_id: str) -> str:
+    if fixed(template_id):
+        return built_in_guide(template_id)
     try:
         text = (folder(template_id) / "guia.md").read_text(encoding="utf-8")
     except OSError:
@@ -189,7 +206,9 @@ def create(name: str, who: str, source: str | None = None) -> str:
             if not exists(source):
                 raise TemplateError("Esa plantilla no existe")
             _copy_state(folder(source), place)
-            if not (place / "guia.md").is_file():  # Datasofi's: its guide comes with Sofibot
+            if fixed(source):  # one that comes with Sofibot: its guide is in Sofibot, not in its folder
+                _write(place / "guia.md", built_in_guide(source))
+            elif not (place / "guia.md").is_file():
                 _write(place / "guia.md", datasofi_guide())
         else:
             place.mkdir(parents=True)
@@ -231,6 +250,14 @@ def ensure() -> None:
                     _write(path, json.dumps(data, ensure_ascii=False, indent=2))
             if active_id() is None:
                 use(DATASOFI)
+        for template_id, (name, _, brand) in BUILT_IN.items():
+            place = root() / template_id
+            if template_id != DATASOFI and not exists(template_id):
+                place.mkdir(parents=True, exist_ok=True)
+                _write(place / "plantilla.json", json.dumps({"nombre": name, "creada": _now(), "cambiada": _now(),
+                                                             "por": "Datasofi"}, ensure_ascii=False, indent=2))
+            if brand is not None:  # Sofibot's brand of the template, the current one after every update
+                _write(place / "marca.json", json.dumps(brand, ensure_ascii=False, indent=2))
         for template in all_templates():
             if template["fija"]:
                 continue
@@ -415,6 +442,9 @@ def merge(first: str, second: str, choices: dict[str, str], name: str, who: str)
 
 # --- Preview ------------------------------------------------------------------------------------
 
+PREVIEW_VERSION = "2"  # change it when the sample report changes: every template's preview is built again
+
+
 def preview(template_id: str) -> Path:
     """index.html of a sample report with invented data in this template's brand (built when missing)."""
     from . import marca
@@ -423,7 +453,12 @@ def preview(template_id: str) -> Path:
     with _lock:
         place = folder(template_id)
         output = place / "vista-previa"
-        if (output / "index.html").is_file():
+        stamp = f"{PREVIEW_VERSION}:" + "".join(p.read_text(encoding="utf-8") for p in [place / "marca.json"] if p.is_file())
+        try:
+            current = (output / ".version").read_text(encoding="utf-8") == stamp
+        except OSError:
+            current = False
+        if current and (output / "index.html").is_file():
             return output / "index.html"
         name = info(template_id)["nombre"]
         months = [date(2026, month, 1) for month in range(1, 13)]
@@ -438,19 +473,28 @@ def preview(template_id: str) -> Path:
         with marca.using(place):
             report = Report(f"Vista previa · {name}", description="Datos inventados: solo para ver el estilo de la plantilla.",
                             subtitle="01/2026 – 12/2026", lang="es", kpi_columns=4)
-            report.add_kpi("Ventas", "1.844.650 €", detail="12 meses")
-            report.add_kpi("Margen", 0.312, detail="sobre ventas", format="percent")
-            report.add_kpi("Tiendas", 5, format="integer")
-            report.add_kpi("Ticket medio", "38,40 €")
-            report.add_chart(Chart.line("Evolución mensual (miles de €)", [f"{m:%m/%Y}" for m in months], sales))
-            report.add_chart(Chart.bar("Top 10 productos", products[::-1], values[::-1], orientation="h"))
-            report.add_chart(Chart.pie("Ventas por zona", ["Norte", "Sur", "Este", "Oeste"], [727, 431, 399, 287]))
+            report.add_kpi("Ventas", 1_844_650, detail="12 meses", format="eur", change=0.084)
+            report.add_kpi("Margen", 0.312, detail="sobre ventas", format="percent", change=0.012, change_format="pp")
+            report.add_kpi("Devoluciones", 0.031, format="percent", change=0.004, change_format="pp", higher_is_better=False)
+            report.add_kpi("Ticket medio", 38.4, format="number", change=-0.015)
+            labels = [f"{m:%m/%Y}" for m in months]
+            report.add_chart(Chart.combo("Ventas y acumulado (miles de €)", labels, sales,
+                                         [sum(sales[:i + 1]) for i in range(12)], bar_name="Ventas", line_name="Acumulado"))
+            report.add_chart(Chart.bar("Top 10 productos (miles de €)", products[::-1], values[::-1], orientation="h",
+                                       show_values=True))
+            report.add_chart(Chart.donut("Ventas por zona", ["Norte", "Sur", "Este", "Oeste"], [727, 431, 399, 287]))
+            report.add_chart(Chart.bars("Ventas por trimestre (miles de €)", ["T1", "T2", "T3", "T4"],
+                                        {"2025": [342, 389, 401, 455], "2026": [373, 419, 442, 521]}))
+            report.add_chart(Chart.gauge("Margen sobre el objetivo", 0.312, maximum=0.5, target=0.3, format="percent"))
+            report.add_summary("Último trimestre", [("Ventas", 521_000, "eur"), ("Trimestre anterior", 442_000, "eur"),
+                                                    ("Crecimiento", 0.179, "change"), ("Tiendas con ventas", 5, "integer")])
             report.add_table("Tiendas", ["Tienda", "Zona", "Ventas", "Margen %"],
                              [list(row) for row in stores], formats={"Ventas": "eur", "Margen %": "percent"},
                              filters=["Zona"])
             report.add_note("Vista previa con datos inventados. Los informes de verdad siguen además la guía de estilo.")
             shutil.rmtree(output, ignore_errors=True)
             report.write(output)
+            (output / ".version").write_text(stamp, encoding="utf-8")
         return output / "index.html"
 
 
