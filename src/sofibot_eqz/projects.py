@@ -111,12 +111,19 @@ def run(project: Path, target: Path, capture: bool = False) -> Path:
     if "tables" not in data:
         raise ProjectError(f'{slug}: report.json must list the Gold tables the report reads, e.g. "tables": ["gold.ventas_mes_tienda"]')
     target.parent.mkdir(parents=True, exist_ok=True)
+    try:  # how it was made, for the end of the page (html.Report); never stops a build
+        from . import drafts
+
+        making_of = json.dumps(drafts.making_of(slug, data), ensure_ascii=False)
+    except Exception:
+        making_of = ""
     staging = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=target.parent))
     try:
         result = subprocess.run([sys.executable, str(project / "generate.py"), "--output", str(staging)],
                                 cwd=project, env={**sql_environment(), DECLARED_TABLES_VARIABLE: ",".join(data["tables"]),
                                                   # the style template its author chose (plantillas.py); none: the one in use
-                                                  "SOFIBOT_PLANTILLA": str(data.get("plantilla") or "")},
+                                                  "SOFIBOT_PLANTILLA": str(data.get("plantilla") or ""),
+                                                  "SOFIBOT_FICHA": making_of},
                                 timeout=config.BUILD_TIMEOUT, capture_output=capture,
                                 text=capture, errors="replace" if capture else None)
         if result.returncode:

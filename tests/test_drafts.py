@@ -337,3 +337,27 @@ def test_the_company_style_goes_to_the_ai_with_the_guide(contract):
     plantillas.use(second)
     assert "Todo en rojo" in drafts.describe_schema()["report_guide"]
     assert projects.projects() == {}  # templates are not reports
+
+
+def test_a_report_says_how_it_was_made(contract, monkeypatch, tmp_path):
+    """Who wrote and sent it, the template and the tables; "pending" until a reviewer publishes it."""
+    import json as json_module
+
+    from sofibot_eqz import Report, plantillas
+
+    plantillas.ensure()
+    drafts.create_draft("ventas", "Ventas", "gold.month_store", actor="laura@eqz.test")
+    drafts.submit_draft("ventas", actor="laura@eqz.test")
+    data = drafts.making_of("ventas", {"tables": ["gold.month_store"]})
+    assert data["autor"] == data["enviado_por"] == "laura@eqz.test" and "publicado_por" not in data
+    assert data["plantilla"] == "Plantilla de Datasofi (la de la empresa)" and data["tablas"] == ["gold.month_store"]
+    monkeypatch.setenv("SOFIBOT_FICHA", json_module.dumps(data))
+    Report("Ventas", lang="es").write(tmp_path / "vista")
+    page = (tmp_path / "vista" / "index.html").read_text(encoding="utf-8")
+    assert "Cómo se ha hecho este informe" in page and "laura@eqz.test" in page and "pendiente de revisión" in page
+    drafts._sign_preview(tmp_path / "vista", "ana@empresa.test")
+    page = (tmp_path / "vista" / "index.html").read_text(encoding="utf-8")
+    assert "pendiente de revisión" not in page and "ana@empresa.test" in page
+    monkeypatch.delenv("SOFIBOT_FICHA")
+    Report("Ventas", lang="es").write(tmp_path / "fuera")  # built outside Sofibot: no section
+    assert "Cómo se ha hecho" not in (tmp_path / "fuera" / "index.html").read_text(encoding="utf-8")

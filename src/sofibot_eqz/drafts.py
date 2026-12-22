@@ -398,6 +398,47 @@ def list_drafts(tables: set[str] | None = None) -> list[dict]:
             and _allows(tables, _declared(path))]
 
 
+def _sign_preview(preview: Path, actor: str) -> None:
+    """The preview becomes the published report: its "how it was made" says who published it."""
+    import html as markup
+
+    from .html import PENDING_MARK
+
+    page = preview / "index.html"
+    try:
+        text = page.read_text(encoding="utf-8")
+    except OSError:
+        return
+    start = text.find(f"<dd{PENDING_MARK}>")
+    if start < 0:
+        return
+    end = text.find("</dd>", start)
+    signed = f"{actor or 'Sofibot'} · {datetime.now().astimezone():%d/%m/%Y %H:%M}"
+    page.write_text(text[:start] + f"<dd>{markup.escape(signed)}" + text[end:], encoding="utf-8")
+
+
+def making_of(slug: str, manifest: dict) -> dict:
+    """How a report was made, for the section at the end of its page (html.Report): who wrote it, sent it
+    to review and published it, when, with which style template and from which tables. No data."""
+    from . import __version__, plantillas
+
+    status = _read_status(config.DRAFTS_DIR / slug) if (config.DRAFTS_DIR / slug).is_dir() else {}
+    template_id = manifest.get("plantilla") or ""
+    if plantillas.exists(template_id):
+        template = plantillas.info(template_id)["nombre"]
+    else:
+        active = plantillas.active_id()
+        template = (plantillas.info(active)["nombre"] if active else plantillas.DATASOFI_NAME) + " (la de la empresa)"
+    return {key: value for key, value in {
+        "autor": status.get("created_by", ""), "creado": status.get("created_at", ""),
+        "enviado_por": status.get("submitted_by", ""), "enviado": status.get("submitted_at", ""),
+        "publicado_por": status.get("published_by", ""), "publicado": status.get("published_at", ""),
+        "plantilla": template, "tablas": [t for t in manifest.get("tables", []) if isinstance(t, str)],
+        "hecho_con": "Sofibot " + __version__ + " (código escrito con IA a partir de la estructura de las tablas, "
+                     "sin ver los datos; revisado por una persona)",
+    }.items() if value}
+
+
 def draft_status(slug: str, tables: set[str] | None = None) -> dict:
     return {**_summary(_draft(slug, tables)), "history": history(slug)}
 
@@ -668,6 +709,7 @@ def publish(slug: str, force: bool = False, actor: str = "", tables: set[str] | 
         _approve(slug, actor)
         preview = preview_dir(slug)
         if preview is not None:
+            _sign_preview(preview, actor)
             projects.replace(preview, config.OUTPUT_DIR / slug)
         _write_status(path, "published", published_at=_now(), published_by=actor)
         record(actor, "publicar", slug, "con la vista previa" if preview else "sin vista previa")

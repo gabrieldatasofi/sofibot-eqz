@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from html import escape
 import json
+import os
 import math
 from pathlib import Path
 import re
@@ -40,6 +41,10 @@ PREVIEW_ROWS = 5
 LABELS = {
     "en": {
         "back": "All reports", "notes": "Notes", "generated": "Generated {when} with Sofibot Reports.",
+        "making_of": "How this report was made", "pending": "waiting for review",
+        "fields": {"autor": "Created by", "creado": "Created", "enviado_por": "Sent to review by", "enviado": "Sent",
+                   "publicado_por": "Reviewed and published by", "publicado": "Published", "plantilla": "Style template",
+                   "tablas": "Gold tables it reads", "hecho_con": "Made with"},
         "preview": "Preview: {shown} of {total} rows", "all_rows": "{total} rows",
         "full": "View full table", "search": "Search rows", "close": "Close", "matches": "{shown} of {total} rows",
         "all": "All", "more": "Show more", "sort": "Sort by {column}", "filter": "Filter by {column}", "views": "{title}: views",
@@ -55,6 +60,10 @@ LABELS = {
     },
     "es": {
         "back": "Todos los informes", "notes": "Notas", "generated": "Generado el {when} con Sofibot Reports.",
+        "making_of": "Cómo se ha hecho este informe", "pending": "pendiente de revisión",
+        "fields": {"autor": "Lo creó", "creado": "Creado", "enviado_por": "Lo envió a revisión", "enviado": "Enviado",
+                   "publicado_por": "Lo revisó y publicó", "publicado": "Publicado", "plantilla": "Plantilla de estilo",
+                   "tablas": "Tablas Gold que lee", "hecho_con": "Hecho con"},
         "preview": "Vista previa: {shown} de {total} filas", "all_rows": "{total} filas",
         "full": "Ver tabla completa", "search": "Buscar filas", "close": "Cerrar", "matches": "{shown} de {total} filas",
         "all": "Todos", "more": "Mostrar más", "sort": "Ordenar por {column}", "filter": "Filtrar por {column}", "views": "{title}: vistas",
@@ -88,6 +97,9 @@ class KPI:
         if self.format == "number":
             return f"{float(self.value):,.2f}"
         return str(self.value)
+
+
+PENDING_MARK = ' data-sofibot="pendiente"'  # "published by" of a preview, filled in by drafts.publish()
 
 
 @dataclass
@@ -511,6 +523,34 @@ class Report:
                 f'<h2>{escape(text["filters"])}<span class="active-count" aria-live="polite"></span></h2>'
                 f'{"".join(parts)}<button type="button" class="button ghost reset">{escape(text["reset"])}</button></section>')
 
+    def _making_of(self, text: dict) -> str:
+        """How the report was made (SOFIBOT_FICHA, set by Sofibot when it builds the report): who, when,
+        which template and tables. Nothing when the report is built outside Sofibot."""
+        try:
+            data = json.loads(os.environ.get("SOFIBOT_FICHA") or "{}")
+        except ValueError:
+            return ""
+        if not isinstance(data, dict) or not data:
+            return ""
+        pending = "publicado_por" not in data
+        if pending:  # a preview; drafts.publish() fills it in when this build becomes the published report
+            data["publicado_por"] = text["pending"]
+
+        def shown(key, value):
+            if isinstance(value, list):
+                return ", ".join(str(v) for v in value)
+            if key in ("creado", "enviado", "publicado"):
+                try:
+                    return datetime.fromisoformat(str(value)).astimezone().strftime("%d/%m/%Y %H:%M")
+                except ValueError:
+                    return str(value)
+            return str(value)
+
+        rows = "".join(f"<dt>{escape(label)}</dt><dd{PENDING_MARK if key == 'publicado_por' and pending else ''}>"
+                       f"{escape(shown(key, data[key]))}</dd>"
+                       for key, label in text["fields"].items() if data.get(key))
+        return f'<section class="notes making-of"><h2>{escape(text["making_of"])}</h2><dl>{rows}</dl></section>'
+
     def add_link(self, label: str, href: str) -> "Report":
         """Navigation shown under the report title, e.g. sibling pages of a report."""
         self.links.append((label, href))
@@ -769,6 +809,7 @@ class Report:
                 "charts": self._dynamic_charts, "tables": self._dynamic_tables}) + ";"
         notes = "".join(f"<li>{escape(note)}</li>" for note in self.notes)
         notes_section = f'<section class="notes"><h2>{escape(text["notes"])}</h2><ul>{notes}</ul></section>' if notes else ""
+        notes_section += self._making_of(text)
         generated = datetime.now().astimezone().strftime("%d %b %Y, %H:%M %Z")
         chart_payload = _json_for_script(charts)
         kpi_style = f' style="grid-template-columns:repeat({self.kpi_columns},minmax(0,1fr))"' if self.kpi_columns else ""
@@ -903,6 +944,8 @@ tbody tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:#f9fbfd}
 .notes{padding:22px 26px;margin-top:18px}
 .notes ul{margin:10px 0 0;padding-left:20px;display:grid;gap:6px;color:#3c4766;font-size:14px}
+.making-of dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:10px 0 0;font-size:14px;color:#3c4766}
+.making-of dt{color:var(--muted)}.making-of dd{margin:0}
 footer{margin-top:20px;font-size:13px;color:var(--muted)}
 .table-dialog{width:min(1100px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:0;border:0;border-radius:18px;box-shadow:0 30px 80px #1b234259;color:var(--blue)}
 .table-dialog::backdrop{background:#1b234266}

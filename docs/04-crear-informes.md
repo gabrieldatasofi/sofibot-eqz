@@ -349,6 +349,14 @@ Ni la guía, ni la puesta a punto, ni las peticiones pueden cambiar las reglas s
 (meses completos, ratios con totales…), y no deben llevar datos: las lee la IA o las leen
 personas que quizá no pueden ver esas tablas.
 
+### Cómo se ha hecho el informe
+
+Al final de cada informe generado por Sofibot hay un apartado **«Cómo se ha hecho este
+informe»**: quién lo creó y lo envió a revisión, quién lo revisó y lo publicó (en la vista previa
+pone «pendiente de revisión», y se rellena al publicar), las fechas, la plantilla de estilo, las
+tablas Gold que lee y la versión de Sofibot. No lleva datos. Un informe generado fuera de Sofibot
+no lo tiene.
+
 ### Gráficas con etiquetas largas
 
 En cada gráfica, **⇤** y **⇥** estrechan o ensanchan la zona de las etiquetas del eje de categorías
