@@ -17,7 +17,9 @@ CSS = """
 #sofibot-barra .body{overflow:auto;padding:6px 16px 16px;flex:1}
 #sofibot-barra h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#5c6880;margin:16px 0 6px}
 #sofibot-barra .item{border:1px solid #e0e5ee;border-radius:8px;padding:8px 10px;margin:6px 0}
-#sofibot-barra .item>b{display:block;font-weight:600;margin-bottom:6px;color:#1d2748;font-size:13px}
+#sofibot-barra .item-head{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px}
+#sofibot-barra .item-head b{font-weight:600;color:#1d2748;font-size:13px}
+#sofibot-barra .item-head .row{margin:0;flex:none}
 #sofibot-barra label{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:13px}
 #sofibot-barra select{font:inherit;padding:2px 4px;border:1px solid #c5cedc;border-radius:5px;max-width:170px}
 #sofibot-barra .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0;font-size:13px}
@@ -48,39 +50,56 @@ const redraw=()=>{applyView();document.querySelectorAll('.chart').forEach(c=>{if
 const said=el('p',{className:'said',role:'status'});
 const body=el('div',{className:'body'});
 const titleOf=node=>(node.closest('.panel')?.querySelector('h2')?.textContent||node.id).trim();
-// Charts
-const charts=[...document.querySelectorAll('.chart')];
-if(charts.length)body.append(el('h3',{},'Gráficas'));
-charts.forEach(node=>{const c=chart(node.id);const current=(node.data?.[0]?.type==='scatter')?'line':(node.data?.[0]?.orientation==='h'?'hbar':'bar');
-  const type=el('select',{on:{change:e=>{c.tipo=e.target.value;redraw();}}},
-    ...[['bar','Barras verticales'],['hbar','Barras horizontales'],['line','Líneas']].map(([value,text])=>el('option',{value},text)));
-  type.value=c.tipo||current;
-  const shown=el('input',{type:'checkbox',checked:!c.oculta,on:{change:e=>{c.oculta=!e.target.checked;redraw();}}});
-  const wide=el('input',{type:'checkbox',checked:!!c.ancho||node.closest('.panel')?.dataset.wideFromCode==='1',
-    on:{change:e=>{c.ancho=e.target.checked;redraw();}}});
-  const step=(key,delta,low,high,start)=>()=>{const base=c[key]||start();c[key]=Math.max(low,Math.min(high,base+delta));redraw();};
-  const height=()=>Math.round(node.getBoundingClientRect().height)||380;
-  const labels=()=>Number(node.dataset.labelWidth)||Math.max(6,...((node.data?.[0]?.orientation==='h'?node.data[0].y:node.data?.[0]?.x)||[]).map(x=>String(x).length));
-  const parts=[];
-  // Bars and lines can change into each other; donuts, dials, treemaps and combined charts keep their type
-  const simple=(node.data||[]).every(t=>t.type==='bar'||(t.type==='scatter'&&!t.fill&&!t.yaxis));
-  const axes=categories(node).labels.length>0;
-  if(may('tipo')&&simple)parts.push(el('label',{},'Tipo ',type));
-  if(may('ver'))parts.push(el('label',{},shown,'Se ve'));
-  if(may('tamano'))parts.push(el('label',{},wide,'Ancho completo'),
-    el('div',{className:'row'},'Alto ',el('button',{type:'button',title:'Más baja',on:{click:step('alto',-80,200,1600,height)}},'−'),
-      el('button',{type:'button',title:'Más alta',on:{click:step('alto',80,200,1600,height)}},'+')));
-  if(may('etiquetas')&&axes)parts.push(el('div',{className:'row'},'Etiquetas ',el('button',{type:'button',title:'Más estrechas',on:{click:step('etiquetas',-6,6,200,labels)}},'⇤'),
-      el('button',{type:'button',title:'Más anchas',on:{click:step('etiquetas',6,6,200,labels)}},'⇥')));
-  if(parts.length)body.append(el('div',{className:'item'},el('b',{},titleOf(node)),...parts));
-});
-if(charts.length&&!['tipo','ver','tamano','etiquetas'].some(may))body.lastChild?.remove();
-// Tables and indicators
-const tables=may('ver')?[...document.querySelectorAll('.table-panel[id]')]:[];
-if(tables.length)body.append(el('h3',{},'Tablas'));
-tables.forEach(node=>{v.tablas=v.tablas||{};const t=v.tablas[node.id]=v.tablas[node.id]||{};
-  body.append(el('div',{className:'item'},el('label',{},el('input',{type:'checkbox',checked:!t.oculta,on:{change:e=>{t.oculta=!e.target.checked;redraw();}}}),
-    (node.querySelector('h2')?.textContent||node.id).trim())));});
+// Cards (charts, tables, summaries), in the order they are on the page
+const cardsBox=el('div');body.append(cardsBox);
+const idOf=card=>card.id||card.querySelector('.chart')?.id;
+const ordered=()=>[...document.querySelectorAll('.grid > .panel')].filter(idOf)
+  .sort((a,b)=>(Number(a.style.order)||0)-(Number(b.style.order)||0));
+const move=(card,delta)=>()=>{const list=ordered().map(idOf),i=list.indexOf(idOf(card)),j=i+delta;
+  if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];v.orden=list;redraw();build();};
+const widthSelect=(current,set)=>{const s=el('select',{on:{change:e=>{set(e.target.value);redraw();}}},
+  ...[['third','Un tercio'],['half','La mitad'],['two_thirds','Dos tercios'],['full','Ancho entero']].map(([value,text])=>el('option',{value},text)));
+  s.value=current;return s;};
+function build(){
+  cardsBox.replaceChildren();
+  const cards=ordered();
+  if(cards.length)cardsBox.append(el('h3',{},'Tarjetas, en su orden'));
+  cards.forEach((card,position)=>{
+    const node=card.querySelector('.chart');const parts=[];
+    const arrows=may('orden')?el('span',{className:'row'},
+      el('button',{type:'button',title:'Subir',disabled:position===0,on:{click:move(card,-1)}},'↑'),
+      el('button',{type:'button',title:'Bajar',disabled:position===cards.length-1,on:{click:move(card,1)}},'↓')):'';
+    if(node){const c=chart(node.id);
+      const current=(node.data?.[0]?.type==='scatter')?'line':(node.data?.[0]?.orientation==='h'?'hbar':'bar');
+      const type=el('select',{on:{change:e=>{c.tipo=e.target.value;redraw();}}},
+        ...[['bar','Barras verticales'],['hbar','Barras horizontales'],['line','Líneas']].map(([value,text])=>el('option',{value},text)));
+      type.value=c.tipo||current;
+      const step=(key,delta,low,high,start)=>()=>{const base=c[key]||start();c[key]=Math.max(low,Math.min(high,base+delta));redraw();};
+      const height=()=>Math.round(node.getBoundingClientRect().height)||380;
+      const labels=()=>Number(node.dataset.labelWidth)||Math.max(6,...((node.data?.[0]?.orientation==='h'?node.data[0].y:node.data?.[0]?.x)||[]).map(x=>String(x).length));
+      // Bars and lines can change into each other; donuts, dials, treemaps and combined charts keep their type
+      const simple=(node.data||[]).every(t=>t.type==='bar'||(t.type==='scatter'&&!t.fill&&!t.yaxis));
+      const axes=categories(node).labels.length>0;
+      if(may('tipo')&&simple)parts.push(el('label',{},'Tipo ',type));
+      if(may('ver'))parts.push(el('label',{},el('input',{type:'checkbox',checked:!c.oculta,on:{change:e=>{c.oculta=!e.target.checked;redraw();}}}),'Se ve'));
+      if(may('tamano')){
+        const rows=el('select',{on:{change:e=>{c.filas=Number(e.target.value);delete c.alto;redraw();}}},
+          el('option',{value:'1'},'Una fila'),el('option',{value:'2'},'Dos filas'));
+        rows.value=String(c.filas||card.dataset.rowsFromCode||1);
+        parts.push(el('label',{},'Ancho ',widthSelect(c.ancho||widthOf(card),w=>{c.ancho=w;})),el('label',{},'Alto ',rows),
+          el('div',{className:'row'},'Ajustar alto ',el('button',{type:'button',title:'Más baja',on:{click:step('alto',-80,200,1600,height)}},'−'),
+            el('button',{type:'button',title:'Más alta',on:{click:step('alto',80,200,1600,height)}},'+')));}
+      if(may('etiquetas')&&axes)parts.push(el('div',{className:'row'},'Etiquetas ',el('button',{type:'button',title:'Más estrechas',on:{click:step('etiquetas',-6,6,200,labels)}},'⇤'),
+          el('button',{type:'button',title:'Más anchas',on:{click:step('etiquetas',6,6,200,labels)}},'⇥')));
+    }else{v.tablas=v.tablas||{};const t=v.tablas[card.id]=v.tablas[card.id]||{};
+      if(may('ver'))parts.push(el('label',{},el('input',{type:'checkbox',checked:!t.oculta,on:{change:e=>{t.oculta=!e.target.checked;redraw();}}}),'Se ve'));
+      if(may('tamano'))parts.push(el('label',{},'Ancho ',widthSelect(t.ancho||widthOf(card),w=>{t.ancho=w;})));}
+    if(parts.length||arrows)cardsBox.append(el('div',{className:'item'},
+      el('div',{className:'item-head'},el('b',{},`${position+1}. `+(card.querySelector('h2')?.textContent||idOf(card)).trim()),arrows),...parts));
+  });
+}
+applyView();  // the saved view first, so the controls show it
+build();
 if(may('ver')&&document.querySelector('.kpis')){v.indicadores=v.indicadores||{};
   body.append(el('h3',{},'Indicadores'),el('div',{className:'item'},el('label',{},
     el('input',{type:'checkbox',checked:!v.indicadores.oculta,on:{change:e=>{v.indicadores.oculta=!e.target.checked;redraw();}}}),'Se ven los indicadores')));}
@@ -108,7 +127,7 @@ open.addEventListener('click',()=>{delete bar.dataset.closed;open.hidden=true;do
   document.querySelectorAll('.chart').forEach(c=>{if(c.data)Plotly.Plots.resize(c);});});
 bar.append(el('header',{},close,el('div',{},el('b',{},'Configurar el informe'),el('p',{},'Solo en Revisión. Lo que guardes se aplica al publicar; el informe publicado no tiene esta barra.'))),
   body,el('footer',{},said,save,reset));
-if(!body.children.length)body.append(el('p',{className:'said'},'Un administrador no permite cambiar nada de la vista (Informes → Estilo → Quién puede qué).'));
+if(!body.querySelector('.item'))body.append(el('p',{className:'said'},'Un administrador no permite cambiar nada de la vista (Informes → Estilo → Quién puede qué).'));
 applyView();
 });"""
 

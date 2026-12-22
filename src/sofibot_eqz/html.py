@@ -1155,15 +1155,27 @@ function afterDraw(id){const el=document.getElementById(id);if(!el)return;
   const item=(view().graficas||{})[id]||{};chartType(el,item.tipo).then(()=>relabel(id));}
 function view(){if(!window.sofibotView){try{window.sofibotView=JSON.parse(document.getElementById('sofibot-vista').textContent)||{};}catch(e){window.sofibotView={};}}
   return window.sofibotView;}
+const WIDTH_CLASSES={third:'w-third',half:'',two_thirds:'w-two',full:'wide'};
+function widthOf(panel){return panel.classList.contains('wide')?'full':panel.classList.contains('w-third')?'third':
+  panel.classList.contains('w-two')?'two_thirds':'half';}
+function setWidth(panel,width){panel.classList.remove('wide','w-third','w-two');const c=WIDTH_CLASSES[width];if(c)panel.classList.add(c);}
+function cardOf(id){const el=document.getElementById(id);return el?(el.classList.contains('chart')?el.closest('.panel'):el):null;}
 function applyView(){
   const v=view();
   document.querySelectorAll('.chart').forEach(el=>{const item=(v.graficas||{})[el.id]||{};const panel=el.closest('.panel');
     if(panel)panel.hidden=!!item.oculta;
-    if(panel&&item.ancho!==undefined)panel.classList.toggle('wide',!!item.ancho||panel.dataset.wideFromCode==='1');
+    if(panel){setWidth(panel,item.ancho===true?'full':item.ancho||panel.dataset.widthFromCode);
+      const rows=item.filas||Number(panel.dataset.rowsFromCode);panel.classList.toggle('tall',rows===2);
+      if(!item.alto)el.style.height=(rows===2?Number(el.dataset.oneRow)*2+88:Number(el.dataset.oneRow))+'px';}
     if(item.alto)el.style.height=item.alto+'px';
     if(item.etiquetas)el.dataset.labelWidth=String(item.etiquetas);
     if(el.data)afterDraw(el.id);});
-  document.querySelectorAll('.table-panel[id]').forEach(el=>{el.hidden=!!((v.tablas||{})[el.id]||{}).oculta;});
+  document.querySelectorAll('.table-panel[id]').forEach(el=>{const item=(v.tablas||{})[el.id]||{};el.hidden=!!item.oculta;
+    setWidth(el,item.ancho||el.dataset.widthFromCode);});
+  // The order of the cards: the ones the reviewer placed first, in their order; the rest as the code adds them
+  const order=v.orden||[];
+  [...document.querySelectorAll('.grid > .panel')].forEach((card,i)=>{const id=card.id||card.querySelector('.chart')?.id;
+    const at=order.indexOf(id);card.style.order=at>=0?String(at):String(order.length+i);});
   const kpis=document.querySelector('.kpis');if(kpis)kpis.hidden=!!(v.indicadores||{}).oculta;
   let changed=null;
   Object.entries(v.filtros||{}).forEach(([n,values])=>{
@@ -1171,7 +1183,11 @@ function applyView(){
       if([...select.options].some(o=>o.value===values[i])){select.value=values[i];select.dataset.default=values[i];changed=select;}});});
   if(changed)changed.dispatchEvent(new Event('change'));
 }
-document.querySelectorAll('.chart').forEach(el=>{const panel=el.closest('.panel');if(panel)panel.dataset.wideFromCode=panel.classList.contains('wide')?'1':'0';});
+document.querySelectorAll('.chart').forEach(el=>{const panel=el.closest('.panel');if(!panel)return;
+  panel.dataset.wideFromCode=panel.classList.contains('wide')?'1':'0';panel.dataset.widthFromCode=widthOf(panel);
+  const tall=panel.classList.contains('tall'),h=parseFloat(el.style.height)||380;
+  panel.dataset.rowsFromCode=tall?'2':'1';el.dataset.oneRow=String(Math.round(tall?(h-88)/2:h));});
+document.querySelectorAll('.table-panel[id]').forEach(el=>{el.dataset.widthFromCode=widthOf(el);});
 drawn.then(applyView);
 """
 

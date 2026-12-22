@@ -18,6 +18,9 @@ CHART = re.compile(r"chart-\d{1,3}")
 TABLE = re.compile(r"table-\d{1,3}")
 FILTER = re.compile(r"\d{1,3}")
 TYPES = ("bar", "hbar", "line")
+WIDTHS = ("third", "half", "two_thirds", "full")  # html.WIDTHS
+WIDTH_NAMES = {"third": "un tercio", "half": "la mitad", "two_thirds": "dos tercios", "full": "el ancho entero"}
+ORDER_MAX = 200
 MAX_BYTES = 20_000
 
 
@@ -37,9 +40,14 @@ def clean(data) -> dict:
             if chart["tipo"] not in TYPES:
                 raise ValueError(f"Tipo de gráfica desconocido: {chart['tipo']}")
             item["tipo"] = chart["tipo"]
-        for flag in ("oculta", "ancho"):
-            if chart.get(flag):
-                item[flag] = True
+        if chart.get("oculta"):
+            item["oculta"] = True
+        if (width := _width(chart.get("ancho"))) is not None:
+            item["ancho"] = width
+        if chart.get("filas") is not None:
+            if chart["filas"] not in (1, 2) or isinstance(chart["filas"], bool):
+                raise ValueError("filas tiene que ser 1 o 2")
+            item["filas"] = chart["filas"]
         for name, low, high in (("alto", 200, 1600), ("etiquetas", 6, 200)):
             value = chart.get(name)
             if value is not None:
@@ -54,8 +62,11 @@ def clean(data) -> dict:
     for key, table in tables.items():
         if not TABLE.fullmatch(str(key)) or not isinstance(table, dict):
             raise ValueError(f"Tabla desconocida: {key}")
-        if table.get("oculta"):
-            result.setdefault("tablas", {})[key] = {"oculta": True}
+        item = {"oculta": True} if table.get("oculta") else {}
+        if (width := _width(table.get("ancho"))) is not None:
+            item["ancho"] = width
+        if item:
+            result.setdefault("tablas", {})[key] = item
     kpis = data.get("indicadores") or {}
     if not isinstance(kpis, dict):
         raise ValueError("indicadores tiene que ser un objeto")
@@ -69,9 +80,27 @@ def clean(data) -> dict:
                 or not all(isinstance(v, str) and (v == "" or v.isdigit()) and len(v) <= 6 for v in values)):
             raise ValueError(f"Filtro desconocido: {key}")
         result.setdefault("filtros", {})[str(key)] = values
+    order = data.get("orden")
+    if order is not None:
+        if (not isinstance(order, list) or len(order) > ORDER_MAX or len(set(map(str, order))) != len(order)
+                or not all(isinstance(key, str) and (CHART.fullmatch(key) or TABLE.fullmatch(key)) for key in order)):
+            raise ValueError("orden tiene que ser una lista de tarjetas sin repetir")
+        if order:
+            result["orden"] = order
     if len(json.dumps(result)) > MAX_BYTES:
         raise ValueError("La configuración es demasiado grande")
     return result
+
+
+def _width(value):
+    """The width of a card: one of WIDTHS; True (earlier versions: "full width") is "full"."""
+    if value is None or value is False:
+        return None
+    if value is True:
+        return "full"
+    if value not in WIDTHS:
+        raise ValueError(f"Ancho desconocido: {value}")
+    return value
 
 
 def read(folder: Path) -> dict:
@@ -103,7 +132,7 @@ def from_environment() -> dict:
 
 
 # Which chart settings each option of the bar covers (plantillas.BAR_OPTIONS)
-CHART_FIELDS = {"tipo": ("tipo",), "ver": ("oculta",), "tamano": ("alto", "ancho"), "etiquetas": ("etiquetas",)}
+CHART_FIELDS = {"tipo": ("tipo",), "ver": ("oculta",), "tamano": ("alto", "ancho", "filas"), "etiquetas": ("etiquetas",)}
 
 
 def restrict(new: dict, old: dict, allowed: dict[str, bool]) -> dict:
@@ -124,7 +153,21 @@ def restrict(new: dict, old: dict, allowed: dict[str, bool]) -> dict:
     result = {key: value for key, value in new.items() if key != "graficas"}
     if charts:
         result["graficas"] = charts
-    for option, keys in (("ver", ("tablas", "indicadores")), ("filtros", ("filtros",))):
+    tables = {}
+    for key in set(new.get("tablas", {})) | set(old.get("tablas", {})):
+        item = dict(new.get("tablas", {}).get(key, {}))
+        before = old.get("tablas", {}).get(key, {})
+        for option, field in (("ver", "oculta"), ("tamano", "ancho")):
+            if not allowed.get(option, True):
+                item.pop(field, None)
+                if field in before:
+                    item[field] = before[field]
+        if item:
+            tables[key] = item
+    result.pop("tablas", None)
+    if tables:
+        result["tablas"] = tables
+    for option, keys in (("ver", ("indicadores",)), ("filtros", ("filtros",)), ("orden", ("orden",))):
         if not allowed.get(option, True):
             for key in keys:
                 result.pop(key, None)
@@ -149,7 +192,9 @@ def for_the_ai(data: dict) -> list[str]:
         if item.get("tipo"):
             said.append(TYPE_NAMES[item["tipo"]])
         if item.get("ancho"):
-            said.append("ancho completo")
+            said.append(f"ancho: {WIDTH_NAMES[item['ancho']]}")
+        if item.get("filas"):
+            said.append(f"{item['filas']} fila{'s' if item['filas'] == 2 else ''} de alto")
         if item.get("alto"):
             said.append(f"alto {item['alto']} px")
         if item.get("etiquetas"):
@@ -157,8 +202,11 @@ def for_the_ai(data: dict) -> list[str]:
         if said:
             lines.append(f"Elemento {number(key)} (una gráfica): " + ", ".join(said))
     for key, item in sorted(data.get("tablas", {}).items(), key=lambda pair: number(pair[0])):
-        if item.get("oculta"):
-            lines.append(f"Elemento {number(key)} (una tabla): oculta")
+        said = (["oculta"] if item.get("oculta") else []) + ([f"ancho: {WIDTH_NAMES[item['ancho']]}"] if item.get("ancho") else [])
+        if said:
+            lines.append(f"Elemento {number(key)} (una tabla o un resumen): " + ", ".join(said))
+    if data.get("orden"):
+        lines.append("Orden de las tarjetas en la página: elementos " + ", ".join(str(number(key)) for key in data["orden"]))
     if data.get("indicadores", {}).get("oculta"):
         lines.append("Indicadores (KPI): ocultos")
     for key in sorted(data.get("filtros", {}), key=int):

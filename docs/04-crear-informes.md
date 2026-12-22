@@ -375,9 +375,11 @@ personas que quizá no pueden ver esas tablas.
 Al abrir la **vista previa** de un borrador enviado a revisión, el revisor ve a la derecha una
 barra **«Configurar el informe»**:
 
-- **Gráficas**: tipo (barras verticales, barras horizontales o líneas), si se ve, ancho
-  completo, alto y ancho de las etiquetas.
-- **Tablas** e **indicadores**: si se ven.
+- **Tarjetas, en su orden** (gráficas, tablas y resúmenes): si se ven, el ancho (un tercio, la
+  mitad, dos tercios o el ancho entero), el alto en filas (una o dos) y **↑ ↓** para cambiar su
+  sitio en la página. En las gráficas, además, el tipo (barras o líneas, cuando se puede), un
+  ajuste fino del alto y el ancho de las etiquetas.
+- **Indicadores**: si se ven.
 - **Filtros al abrir**: los valores que elija en los filtros del informe son con los que se
   abrirá.
 
@@ -401,7 +403,8 @@ tablas avisa de que hay que revisarla.
 
 Un administrador decide qué opciones de la barra pueden tocar los revisores, en **Informes →
 Estilo de los informes → Quién puede qué → Barra de configuración de Revisión**: tipo de gráfica,
-ocultar o mostrar, alto y ancho completo, ancho de las etiquetas y filtros al abrir. Por defecto
+ocultar o mostrar, ancho y alto de las tarjetas, ancho de las etiquetas, filtros al abrir y orden
+de las tarjetas. Por defecto
 están todas permitidas. Lo que no esté permitido no sale en la barra y, si ya estaba guardado,
 se queda como estaba.
 

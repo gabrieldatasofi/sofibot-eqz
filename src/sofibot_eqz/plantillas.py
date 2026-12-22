@@ -676,9 +676,10 @@ def open_requests() -> int:
 BAR_OPTIONS = {
     "tipo": "Tipo de gráfica (barras o líneas)",
     "ver": "Ocultar o mostrar gráficas, tablas e indicadores",
-    "tamano": "Alto y ancho completo de las gráficas",
+    "tamano": "Ancho y alto de las tarjetas",
     "etiquetas": "Ancho de las etiquetas de las gráficas",
     "filtros": "Valores de los filtros al abrir el informe",
+    "orden": "Orden de las tarjetas",
 }
 
 

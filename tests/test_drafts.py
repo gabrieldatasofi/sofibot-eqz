@@ -421,7 +421,7 @@ def test_the_ai_sees_the_reviewers_view_but_never_the_filter_values(contract):
     words = vista.for_the_ai({"graficas": {"chart-0": {"tipo": "hbar", "alto": 500}, "chart-1": {"oculta": True}},
                               "tablas": {"table-2": {"oculta": True}}, "filtros": {"0": ["2025"]}})
     text = "\n".join(words)
-    assert "Elemento 1 (una gráfica): barras horizontales, alto 500 px" in text and "Elemento 3 (una tabla): oculta" in text
+    assert "Elemento 1 (una gráfica): barras horizontales, alto 500 px" in text and "Elemento 3 (una tabla o un resumen): oculta" in text
     assert "Filtro 1" in text and "2025" not in text  # a starting value is client data
     assert vista.for_the_ai({}) == []
     drafts.create_draft("ventas", "Ventas", "gold.month_store", actor="laura@eqz.test")
@@ -458,3 +458,21 @@ Chart.radar("z", [], [])
     guide = drafts.report_guide()
     assert "What this Sofibot has installed" in guide and "`pandas`" in guide and "Report.add_chart(" in guide
     assert set(entorno.libraries()) == {"pandas", "numpy"}
+
+
+
+def test_the_reviewer_sets_width_rows_and_order(contract):
+    from sofibot_eqz import plantillas, vista
+
+    data = vista.clean({"graficas": {"chart-0": {"ancho": "third", "filas": 2}, "chart-1": {"ancho": True}},
+                        "tablas": {"table-2": {"ancho": "two_thirds"}}, "orden": ["table-2", "chart-0", "chart-1"]})
+    assert data["graficas"]["chart-1"]["ancho"] == "full"  # earlier versions saved True for full width
+    words = "\n".join(vista.for_the_ai(data))
+    assert "ancho: un tercio, 2 filas de alto" in words and "elementos 3, 1, 2" in words
+    for wrong in ({"graficas": {"chart-0": {"ancho": "cuarto"}}}, {"graficas": {"chart-0": {"filas": 3}}},
+                  {"orden": ["chart-0", "chart-0"]}, {"orden": ["otra-1"]}):
+        with pytest.raises(ValueError):
+            vista.clean(wrong)
+    plantillas.set_bar_options({"tipo"})  # neither sizes nor order
+    kept = vista.restrict({"tablas": {"table-2": {"ancho": "third"}}, "orden": ["chart-0"]}, data, plantillas.bar_options())
+    assert kept["tablas"]["table-2"] == {"ancho": "two_thirds"} and kept["orden"] == data["orden"]
