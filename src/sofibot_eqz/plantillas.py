@@ -442,7 +442,7 @@ def merge(first: str, second: str, choices: dict[str, str], name: str, who: str)
 
 # --- Preview ------------------------------------------------------------------------------------
 
-PREVIEW_VERSION = "2"  # change it when the sample report changes: every template's preview is built again
+PREVIEW_VERSION = "3"  # change it when the sample report changes: every template's preview is built again
 
 
 def preview(template_id: str) -> Path:
@@ -479,15 +479,20 @@ def preview(template_id: str) -> Path:
             report.add_kpi("Ticket medio", 38.4, format="number", change=-0.015)
             labels = [f"{m:%m/%Y}" for m in months]
             report.add_chart(Chart.combo("Ventas y acumulado (miles de €)", labels, sales,
-                                         [sum(sales[:i + 1]) for i in range(12)], bar_name="Ventas", line_name="Acumulado"))
-            report.add_chart(Chart.bar("Top 10 productos (miles de €)", products[::-1], values[::-1], orientation="h",
-                                       show_values=True))
-            report.add_chart(Chart.donut("Ventas por zona", ["Norte", "Sur", "Este", "Oeste"], [727, 431, 399, 287]))
-            report.add_chart(Chart.bars("Ventas por trimestre (miles de €)", ["T1", "T2", "T3", "T4"],
-                                        {"2025": [342, 389, 401, 455], "2026": [373, 419, 442, 521]}))
-            report.add_chart(Chart.gauge("Margen sobre el objetivo", 0.312, maximum=0.5, target=0.3, format="percent"))
+                                         [sum(sales[:i + 1]) for i in range(12)], bar_name="Ventas", line_name="Acumulado"),
+                             width="two_thirds")
             report.add_summary("Último trimestre", [("Ventas", 521_000, "eur"), ("Trimestre anterior", 442_000, "eur"),
-                                                    ("Crecimiento", 0.179, "change"), ("Tiendas con ventas", 5, "integer")])
+                                                    ("Crecimiento", 0.179, "change"), ("Tiendas con ventas", 5, "integer")],
+                               width="third")
+            report.add_chart(Chart.donut("Ventas por zona", ["Norte", "Sur", "Este", "Oeste"], [727, 431, 399, 287]),
+                             width="third")
+            report.add_chart(Chart.bar("Top 10 productos (miles de €)", products[::-1], values[::-1], orientation="h",
+                                       show_values=True), width="third", tall=True)
+            report.add_chart(Chart.gauge("Margen sobre el objetivo", 0.312, maximum=0.5, target=0.3, format="percent"),
+                             width="third")
+            report.add_chart(Chart.donut("Clientes por canal", ["Tienda", "Web", "Teléfono"], [61, 31, 8]), width="third")
+            report.add_chart(Chart.bars("Ventas por trimestre (miles de €)", ["T1", "T2", "T3", "T4"],
+                                        {"2025": [342, 389, 401, 455], "2026": [373, 419, 442, 521]}), width="third")
             report.add_table("Tiendas", ["Tienda", "Zona", "Ventas", "Margen %"],
                              [list(row) for row in stores], formats={"Ventas": "eur", "Margen %": "percent"},
                              filters=["Zona"])

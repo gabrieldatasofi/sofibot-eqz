@@ -24,9 +24,12 @@ Pon los bloques en este orden y omite los que no tengan datos:
 1. **Filtros**, si el informe es interactivo: el periodo y una o dos dimensiones.
 2. **Indicadores**: exactamente 4 si hay datos para ellos (si no, 3), cada uno con su cambio
    frente al periodo anterior (`change=`). En los gastos y las devoluciones, `higher_is_better=False`.
-3. **Fila principal**: la evolución en el tiempo, a todo el ancho. Si hay una medida y su
+3. **Fila principal**: la evolución en el tiempo, a dos tercios (`width="two_thirds"`), y al
+   lado, en un tercio, la tarjeta de resumen o el medidor. Si hay una medida y su
    acumulado, o ventas y margen, usa la gráfica combinada (`Chart.combo`).
-4. **Tarjetas a media anchura**, por parejas, cada una con una visualización distinta:
+4. **Tarjetas de un tercio** (`width="third"`), de tres en tres, cada una con una
+   visualización distinta; el ranking, alto (`tall=True`) al lado de dos tarjetas de un tercio
+   (por ejemplo, dos donuts). Cada fila llena: tres tercios, o dos tercios y un tercio:
    - ranking de la dimensión principal: barras horizontales con el valor escrito
      (`show_values=True`), como mucho 10;
    - reparto de un total en pocas partes (hasta 6): donut (`Chart.donut`); con más partes,
@@ -40,7 +43,7 @@ Pon los bloques en este orden y omite los que no tengan datos:
 6. **Nota final** con el periodo, las tablas de origen y cómo se calculan los ratios.
 
 Si las tablas no tienen datos para una tarjeta, no la pongas ni la rellenes con otra cosa:
-dile al usuario qué dato falta. Que el número de tarjetas a media anchura sea par.
+dile al usuario qué dato falta, y ensancha otra tarjeta de la fila para que no quede hueco.
 
 ## Colores
 

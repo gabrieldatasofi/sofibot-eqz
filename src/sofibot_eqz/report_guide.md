@@ -120,8 +120,10 @@ Page, `Report.from_manifest(PROJECT, subtitle="", kpi_columns=4, lang="es")`:
 | `add_chart(Chart.gauge(title, value, maximum=, minimum=0, target=None, format="percent"))` | One value on a dial, against a target |
 | `add_summary(title, [(name, value, format), ...])` | A card of name–value pairs (this quarter, last quarter, growth); formats as in tables, `change` shows ▲ / ▼ |
 
-Every chart and summary is a card: `width="half"` (two per row) or `"full"`. A dashboard-like page: the KPIs on
-top, then cards with a different visual each, chosen for what it shows (time → line/area/combo, ranking →
+Every chart, table and summary is a card in a grid of six columns: `width="third"` (three per row), `"half"`,
+`"two_thirds"` or `"full"`; `report.add_chart(chart, width="third", tall=True)` sets them and makes a card two rows
+high (a ranking beside two donuts). Cards fill the gaps by themselves; fill each row (third + third + third, two
+thirds + third, half + half). A dashboard-like page: the KPIs on top, then cards with a different visual each, chosen for what it shows (time → line/area/combo, ranking →
 horizontal bars with values, parts → donut/treemap, a target → gauge). Never invent a card the Gold tables
 cannot fill: leave it out and tell the user what data is missing.
 | `add_chart(Chart(title, traces, views={"Ventas": t1, "Margen": t2}))` | Free Plotly chart with view buttons |

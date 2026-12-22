@@ -102,6 +102,15 @@ class KPI:
         return str(self.value)
 
 
+# Card widths in the page's grid of six columns: a third, half, two thirds or the whole width (class on the panel)
+WIDTHS = {"third": "w-third", "half": "", "two_thirds": "w-two", "full": "wide"}
+
+
+def _check_width(width: str, what: str) -> None:
+    if width not in WIDTHS:
+        raise ValueError(f"{what} width must be one of: {', '.join(repr(w) for w in WIDTHS)}")
+
+
 PENDING_MARK = ' data-sofibot="pendiente"'  # "published by" of a preview, filled in by drafts.publish()
 
 
@@ -115,6 +124,7 @@ class Chart:
     views: dict[str, list[dict[str, Any]]] | None = None
     view_layouts: dict[str, dict[str, Any]] | None = None
     download: bool = True  # Excel button with the data of the view on screen
+    tall: bool = False      # two rows of the grid high (Report.add_chart(..., tall=True))
 
     @classmethod
     def bar(
@@ -389,8 +399,7 @@ class Report:
     def add_summary(self, title: str, rows: Iterable[Iterable], *, width: str = "half") -> "Report":
         """A card of name–value pairs: rows of (name, value) or (name, value, format), the format as in the
         tables (integer, number, percent, eur, usd, date, month, change). A value of None shows a dash."""
-        if width not in {"half", "full"}:
-            raise ValueError("Summary width must be 'half' or 'full'")
+        _check_width(width, "Summary")
         clean = []
         for row in rows:
             row = list(row)
@@ -400,9 +409,14 @@ class Report:
         self.components.append(Summary(title, clean, width))
         return self
 
-    def add_chart(self, chart: Chart) -> "Report":
-        if chart.width not in {"half", "full"}:
-            raise ValueError("Chart width must be 'half' or 'full'")
+    def add_chart(self, chart: Chart, *, width: str | None = None, tall: bool | None = None) -> "Report":
+        """width: "third", "half", "two_thirds" or "full" (overrides the chart's); tall=True: two rows high,
+        next to two cards of one row (a ranking beside two donuts)."""
+        if width is not None:
+            chart.width = width
+        if tall is not None:
+            chart.tall = bool(tall)
+        _check_width(chart.width, "Chart")
         self.components.append(chart)
         return self
 
@@ -433,6 +447,7 @@ class Report:
 
         `source` names the warehouse table the rows come from (a TableSource
         to include its layer, grain and lineage)."""
+        _check_width(width, "Table")
         if isinstance(source, str):
             source = TableSource(source, source.split(".")[0])
         columns = [str(column) for column in columns]
@@ -514,7 +529,7 @@ class Report:
         x: a column, or {button label: column} to let the reader switch granularity (day/month/year);
         kind: line, bar or hbar; order="desc" sorts by the first series, `top` keeps the first n."""
         for name, value, allowed in (("kind", kind, ("line", "bar", "hbar")), ("order", order, ("x", "desc")),
-                                     ("width", width, ("half", "full"))):
+                                     ("width", width, tuple(WIDTHS))):
             if value not in allowed:
                 raise ValueError(f'add_dynamic_chart("{title}"): {name}={value!r} is not supported; use one of '
                                  f'{", ".join(repr(a) for a in allowed)}'
@@ -541,7 +556,7 @@ class Report:
         self._check_measures(dataset, [item[1] for item in measures], columns)
         if any(measure.period != "current" or measure.change for _, measure, *_ in measures):
             raise ValueError("Dynamic tables show current-period measures only")
-        if order not in {"desc", "none"} or width not in {"half", "full"} or page_size < 1:
+        if order not in {"desc", "none"} or width not in WIDTHS or page_size < 1:
             raise ValueError("Unsupported dynamic table options")
         if isinstance(source, str):
             source = TableSource(source, source.split(".")[0])
@@ -727,7 +742,7 @@ class Report:
         charts: list[dict[str, Any]] = []
         paint = marca.chart_colours(marca.load())  # the template's card and text colours (light or dark page)
         for index, component in enumerate(self.components):
-            width_class = "wide" if component.width == "full" else ""
+            width_class = WIDTHS.get(component.width, "") + (" tall" if getattr(component, "tall", False) else "")
             if isinstance(component, DynamicTable):
                 html_parts.append(self._render_dynamic_table(component, f"table-{index}", width_class))
                 continue
@@ -764,7 +779,7 @@ class Report:
                 # more lines, leaving more room for the bars, or wider.
                 axes = any(trace.get("type", "scatter") not in ("pie", "treemap", "indicator") for trace in component.traces)
                 sizes = ([("labels_narrower", "⇤"), ("labels_wider", "⇥")] if axes else []) + ([("shorter", "−"), ("taller", "+")]
-                         + ([("wider", "⇔")] if not width_class else []))
+                         + ([("wider", "⇔")] if component.width != "full" else []))
                 size = (f'<div class="chart-size" role="group" aria-label="{escape(text["size"].format(title=component.title), quote=True)}">'
                         + "".join(f'<button type="button" data-resize="{chart_id}" data-size="{key}" title="{escape(text[key], quote=True)}" '
                                   f'aria-label="{escape(text[key], quote=True)}"{" aria-pressed=" + chr(34) + "false" + chr(34) if key == "wider" else ""}>'
@@ -775,7 +790,8 @@ class Report:
                 )
                 html_parts.append(
                     f'<article class="panel {width_class}">{chart_header}<div id="{chart_id}" '
-                    f'class="chart" style="height:{int(component.height)}px"></div></article>'
+                    f'class="chart" style="height:{int(component.height) * 2 + 88 if component.tall else int(component.height)}px">'
+                    '</div></article>'
                 )
                 layout = {
                     "margin": {"l": 65, "r": 25, "t": 78, "b": 65},
@@ -1051,9 +1067,11 @@ main{max-width:1280px;margin:auto;padding:28px 24px 56px}
 .summary-rows dd{margin:0;font-weight:600;font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
 .summary-rows dd.up{color:var(--ok)}.summary-rows dd.down{color:var(--bad)}
 .kpi.positive strong{color:var(--ok)}.kpi.negative strong{color:var(--bad)}.kpi.neutral strong{color:var(--muted)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-flow:row dense;gap:18px}
 .panel{position:relative;padding:16px;min-width:0}
-.wide{grid-column:1/-1}
+.grid>.panel{grid-column:span 3}.grid>.w-third{grid-column:span 2}.grid>.w-two{grid-column:span 4}
+.grid>.tall{grid-row:span 2}.grid>.wide{grid-column:1/-1}
+@media(max-width:1100px){.grid>.w-third{grid-column:span 3}.grid>.w-two{grid-column:1/-1}}
 .chart{width:100%;min-height:200px;resize:vertical;overflow:hidden}
 .chart-size{display:flex;gap:4px}.chart-size button{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--blue);font:600 15px/1 Roboto,Arial,sans-serif;cursor:pointer}
 .chart-size button:hover,.chart-size button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -1109,7 +1127,7 @@ footer{margin-top:20px;font-size:13px;color:var(--muted)}
 .button.download{padding:6px 11px;font-size:13px;gap:6px}
 .button.download svg{width:16px;height:16px;flex:none;color:var(--teal)}
 @media(max-width:1100px){.kpis[style]{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
-@media(max-width:800px){.filter,.filter input,.filter select,.filter.search input{min-width:0;width:100%}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.kpis[style]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+@media(max-width:800px){.filter,.filter input,.filter select,.filter.search input{min-width:0;width:100%}.grid{grid-template-columns:1fr}.grid>.panel,.grid>.wide{grid-column:auto}.grid>.tall{grid-row:auto}.kpis[style]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   main{padding:20px 16px 40px}.topbar-inner{padding:10px 16px}.report-head{padding:26px 22px}.source-link{margin-left:0}.dialog-tools input{min-width:0;width:100%}}
 @media(max-width:480px){.brand-divider,.brand-product{display:none}}
 /* The server adds a floating account button at the top right; keep it clear and in portal colors. */

@@ -123,7 +123,12 @@ report = Report.from_manifest(PROJECT, subtitle="01/2026 – 06/2026", kpi_colum
 | `add_link(texto, href)` | Enlace bajo el título, por ejemplo al Excel |
 | `add_note(texto)` | Nota al final (periodo, fuente, definiciones) |
 
-Los gráficos ocupan media anchura (`width="half"`) o la anchura completa (`width="full"`).
+Las gráficas, tablas y resúmenes son tarjetas en una rejilla de seis columnas: un tercio
+(`width="third"`), la mitad (`"half"`), dos tercios (`"two_thirds"`) o el ancho entero
+(`"full"`). `report.add_chart(gráfica, width="third", tall=True)` elige el ancho y hace la
+tarjeta de dos filas de alto (por ejemplo, un ranking al lado de dos donuts). Las tarjetas
+rellenan solas los huecos; en pantallas estrechas, los tercios pasan a mitades y, en el móvil,
+todo va en una columna.
 
 Las celdas de las tablas se pasan como **valores reales** (números, fechas, `Decimal`), con
 `formats` igual que en `Workbook` (ver la tabla de formatos del apartado 5): la página los

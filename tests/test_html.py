@@ -86,3 +86,21 @@ def test_dashboard_visuals(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         report.add_summary("Mal", [("solo nombre",)])
+
+
+def test_cards_in_thirds_and_two_rows(tmp_path):
+    import pytest
+
+    from sofibot_eqz import Chart, Report
+
+    report = Report("Cuadro", lang="es")
+    report.add_chart(Chart.line("Evolución", ["a", "b"], [1, 2]), width="two_thirds")
+    report.add_summary("Resumen", [("Total", 3, "integer")], width="third")
+    report.add_chart(Chart.bar("Ranking", ["x"], [1], orientation="h"), width="third", tall=True)
+    page = report.render()
+    assert 'class="panel w-two"' in page and 'class="panel table-panel summary w-third"' in page
+    assert 'class="panel w-third tall"' in page and "height:848px" in page  # 380 * 2 + 88
+    with pytest.raises(ValueError):
+        report.add_chart(Chart.line("x", [], []), width="quarter")
+    with pytest.raises(ValueError):
+        report.add_table("t", ["a"], [[1]], width="cuarto")
