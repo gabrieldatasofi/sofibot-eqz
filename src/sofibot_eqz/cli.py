@@ -1,4 +1,4 @@
-"""sofibot: command line of Sofibot for Equivalenza.
+"""sofibot: command line of Sofibot.
 
     sofibot config [--consultas]        which settings are filled in or missing (never their values)
     sofibot check                       test the SQL Server connection (reads no rows)

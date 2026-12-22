@@ -1,4 +1,4 @@
-"""Sofibot for Equivalenza: HTML reports and Excel files from SQL Server Gold tables."""
+"""Sofibot: HTML reports and Excel files from SQL Server Gold tables."""
 from . import config  # noqa: F401  loads .env before anything reads the settings
 from .db import Gold, Settings
 from .dynamic import Distinct, Ratio, Sum

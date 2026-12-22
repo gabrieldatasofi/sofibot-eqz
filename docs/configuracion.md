@@ -55,7 +55,7 @@ Administración → Microsoft Entra ID; quedan en `ajustes/portal.json` ([09](09
 | `SOFIBOT_LOCAL_ACCOUNTS_WEB` | `1` | Los administradores pueden crear cuentas con TOTP con una contraseña temporal (la persona elige su contraseña y escanea su QR al entrar la primera vez), restablecerlas o borrarlas en Administración → Cuentas locales ([09](09-inicio-sesion-entra.md#crear-cuentas-con-totp-desde-el-portal)). `0` lo desactiva. Las de solo contraseña, siempre en el servidor |
 | `SOFIBOT_LOCAL_ACTIVATION_DAYS` | `7` | Días que vale la contraseña temporal de una cuenta creada desde el portal (1 a 30) |
 | `SOFIBOT_LOCAL_TOKEN_DAYS` | `30` | Días que dura el token personal de una cuenta local (1 a 365) |
-| `SOFIBOT_VIEWER_USER` | `equivalenza` | Usuario compartido (`basic`) |
+| `SOFIBOT_VIEWER_USER` | `lector` | Usuario compartido (`basic`) |
 | `SOFIBOT_VIEWER_PASSWORD` | — | Contraseña compartida (`basic`) |
 | `SOFIBOT_BUILD_SCHEDULE` | — | Horas de regeneración diaria, `HH:MM` separadas por comas |
 | `TZ` | `Europe/Madrid` | Zona horaria de las horas programadas y de las fechas de los informes |

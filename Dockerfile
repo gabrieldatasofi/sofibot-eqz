@@ -1,4 +1,4 @@
-# Sofibot para Equivalenza: portal de informes + comando `sofibot`.
+# Sofibot: portal de informes + comando `sofibot`.
 # Debian 12 (bookworm): Microsoft publica para él el ODBC Driver 18 for SQL Server.
 # Versiones fijadas: Python (imagen base), driver ODBC (MSODBCSQL_VERSION) y paquetes de
 # Python (requirements.txt). Los paquetes de Debian (unixodbc, tzdata, certificados) toman

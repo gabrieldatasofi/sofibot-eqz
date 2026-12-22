@@ -119,7 +119,7 @@ async def lifespan(_app):
         yield
 
 
-app = FastAPI(title="Sofibot Equivalenza", version=__version__, lifespan=lifespan,
+app = FastAPI(title="Sofibot", version=__version__, lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -132,7 +132,7 @@ async def viewer_sign_in(request: Request, call_next):
         return await call_next(request)
     sign_in = auth.mode()
     if sign_in == "basic":
-        expected = f"{os.environ.get('SOFIBOT_VIEWER_USER', 'equivalenza')}:{os.environ.get('SOFIBOT_VIEWER_PASSWORD', '')}"
+        expected = f"{os.environ.get('SOFIBOT_VIEWER_USER', 'lector')}:{os.environ.get('SOFIBOT_VIEWER_PASSWORD', '')}"
         supplied = request.headers.get("authorization", "")
         try:
             supplied = base64.b64decode(supplied[6:]) if supplied.startswith("Basic ") else b""

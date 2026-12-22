@@ -160,7 +160,7 @@ def test_shared_password(portal, monkeypatch):
     monkeypatch.delenv("SOFIBOT_AUTH")  # empty: basic, since there is a shared password
     assert portal.get("/dashboard").status_code == 401
     assert portal.get("/output/ventas/").status_code == 401
-    assert portal.get("/dashboard", auth=("equivalenza", "clave")).status_code == 200
+    assert portal.get("/dashboard", auth=("lector", "clave")).status_code == 200
     assert portal.get("/health").status_code == 200
 
 

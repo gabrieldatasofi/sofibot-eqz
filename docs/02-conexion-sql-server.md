@@ -64,7 +64,7 @@ servidor → Seguridad → "Modo de autenticación de SQL Server y Windows".
 ## 3. Configurar `.env`
 
 ```ini
-SQLSERVER_HOST=servidor-sql.equivalenza.local
+SQLSERVER_HOST=servidor-sql.empresa.local
 SQLSERVER_PORT=1433
 SQLSERVER_DATABASE=NombreDelWarehouse
 SQLSERVER_AUTH=sql
@@ -112,7 +112,7 @@ Resultado esperado (no lee ninguna fila, solo metadatos):
 
 ```json
 {
-  "server": "servidor-sql.equivalenza.local,1433",
+  "server": "servidor-sql.empresa.local,1433",
   "version": "16.0.4135.4",
   "edition": "Enterprise Edition (64-bit)",
   "database": "NombreDelWarehouse",
