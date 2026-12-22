@@ -57,7 +57,7 @@ docker compose up -d                                   # portal: http://localhos
 | [00 · Sofibot completo paso a paso](docs/00-sofibot-completo-paso-a-paso.md) | Sistemas / Administrador de Entra ID | Después de la anterior: HTTPS, Entra ID (con checklist para su administrador), informes con IA, consultas, permisos y conectores de Claude y Codex |
 | [01 · Instalación](docs/01-instalacion.md) | Sistemas | Referencia: requisitos, carpetas, versiones, actualización, instalación sin internet |
 | [02 · Conexión a SQL Server](docs/02-conexion-sql-server.md) | DBA / Sistemas | Login de solo lectura, red, cifrado, comprobación |
-| [03 · Tablas Gold](docs/03-tablas-gold.md) | Equipo de datos | Qué tablas espera Sofibot, cómo documentarlas, el contrato de esquema |
+| [03 · Tablas Gold](docs/03-tablas-gold.md) | Equipo de datos | Qué tablas espera Sofibot, cómo documentarlas, la lista de tablas que lee Sofibot |
 | [04 · Crear informes](docs/04-crear-informes.md) | Equipo de datos / desarrollo | Proyectos de informe, página web, Excel, ejemplos |
 | [05 · Operación](docs/05-operacion.md) | Sistemas | Portal, regeneración diaria, API, logs, copias |
 | [06 · Seguridad](docs/06-seguridad.md) | Todos | Qué puede y qué no puede hacer Sofibot |

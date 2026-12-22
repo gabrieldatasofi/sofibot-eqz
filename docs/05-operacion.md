@@ -47,7 +47,7 @@ publicarlo:
 | `/revision` | Revisores: vista previa y publicación de informes |
 | `/admin` | Administradores (`Sofibot.Admin`): estado de SQL Server, esquema, Entra ID, funcionalidades y MCP; **usuarios y roles** (`/admin/usuarios`), **permisos por tabla** (`/admin/permisos`) y **documentación técnica** (`/admin/docs`) |
 
-Desde `/admin` se comprueba la conexión a SQL Server y se actualiza el contrato de esquema
+Desde `/admin` se comprueba la conexión a SQL Server y se vuelven a leer las tablas Gold
 sin usar la línea de comandos. Arquitectura completa: [12 · Arquitectura](12-arquitectura.md).
 
 ## Regeneración automática

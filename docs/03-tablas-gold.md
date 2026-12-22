@@ -19,7 +19,7 @@ datos: las tablas Gold ya deben estar limpias y agregadas para reporting.
 ## Documentar tablas y columnas
 
 Sofibot recoge las descripciones de SQL Server (propiedad `MS_Description`) y las incluye
-en el contrato de esquema. Es la mejor forma de que quien escriba los informes sepa qué
+en la lista de tablas Gold que lee Sofibot. Es la mejor forma de que quien escriba los informes sepa qué
 significa cada columna. En SSMS se editan en el diseñador de la tabla, o con T-SQL:
 
 ```sql
@@ -42,7 +42,7 @@ Conviene documentar en especial:
   ticket puede aparecer en varias filas);
 - qué significa un valor `NULL`.
 
-## El contrato de esquema: `reports/gold_schema.json`
+## La lista de tablas Gold: `reports/gold_schema.json`
 
 ```bash
 docker compose run --rm sofibot sofibot schema

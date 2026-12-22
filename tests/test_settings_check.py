@@ -67,7 +67,7 @@ def test_pending_says_what_is_missing_and_what_it_stops():
     assert not areas["API de administración"]["required"]
     short = {i["area"]: i for i in pending({"SOFIBOT_AUTH": "local", "SOFIBOT_LOCAL_SECRET": "corta"}, True)}
     assert not short["Clave de los tokens"]["required"]
-    assert "Contrato de esquema" not in areas  # comes after the connection
+    assert "Tablas Gold" not in areas  # comes after the connection
     assert pending({"SQLSERVER_AUTH": "windows", "SQLSERVER_HOST": "h"}, True)[0]["settings"] == ["SQLSERVER_DATABASE"]
 
 
@@ -75,7 +75,7 @@ def test_pending_never_shows_values():
     env = dict(SECRETS, SOFIBOT_AUTH="entra", ENTRA_TENANT_ID="tenant-secreto",
                SOFIBOT_PUBLIC_URL="http://portal-secreto.local", SOFIBOT_LOCAL_SECRET="l" * 40)
     items = pending(env, schema_exists=False)
-    assert [i["area"] for i in items] == ["Contrato de esquema", "Inicio de sesión con Microsoft Entra ID"]
+    assert [i["area"] for i in items] == ["Tablas Gold", "Inicio de sesión con Microsoft Entra ID"]
     assert items[1]["settings"] == ["ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET"]
     text = repr(items)
     for value in [*SECRETS.values(), "tenant-secreto", "portal-secreto", "l" * 40]:

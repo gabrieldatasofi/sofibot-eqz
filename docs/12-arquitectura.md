@@ -147,7 +147,7 @@ Python.
 | Módulo | Qué hace |
 |---|---|
 | `sealed.py` | Ficheros de `ajustes/` con la contraseña de SQL Server y el secreto de Entra ID cifrados; clave en `acceso/.clave-ajustes` |
-| `db.py`, `schema.py` | Conexión de solo lectura a SQL Server; contrato de esquema |
+| `db.py`, `schema.py` | Conexión de solo lectura a SQL Server; lista de tablas Gold (`gold_schema.json`) |
 | `html.py`, `excel.py`, `dynamic.py`, `formatting.py` | Página del informe y Excel |
 | `projects.py` | Proyectos de informe y builds |
 | `auth.py`, `identity.py`, `access.py` | Inicio de sesión, tokens y roles, tablas por rol |

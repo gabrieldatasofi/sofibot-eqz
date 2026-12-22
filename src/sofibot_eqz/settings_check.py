@@ -83,15 +83,15 @@ def pending(env=None, schema_exists: bool | None = None) -> list[dict]:
         items.append({
             "area": "Conexión con SQL Server", "settings": missing, "required": True,
             "effect": "El portal, el inicio de sesión y la administración funcionan, pero no se pueden generar "
-                      "informes, comprobar la conexión ni crear el contrato de esquema.",
+                      "informes, comprobar la conexión ni leer las tablas Gold.",
             "how": "En Administración → Conexión a SQL Server, o en .env (en producción Linux, la contraseña en "
                    "/etc/sofibot/secretos.env) y docker compose up -d. El login debe ser de solo lectura: "
                    "sql/crear-login-lectura.sql."})
     elif not schema_exists:
         items.append({
-            "area": "Contrato de esquema", "settings": ["reports/gold_schema.json"], "required": True,
+            "area": "Tablas Gold", "settings": ["reports/gold_schema.json"], "required": True,
             "effect": "Sin él no se pueden escribir informes ni dar permisos de lectura de tablas.",
-            "how": "Comprueba la conexión y pulsa «Actualizar el contrato de esquema» en la sección SQL Server."})
+            "how": "Comprueba la conexión y pulsa «Volver a leer las tablas Gold» en Administración → Conexión a SQL Server."})
     try:
         sign_in = auth.mode(env)
     except RuntimeError as exc:

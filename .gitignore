@@ -43,7 +43,7 @@ usuarios.json
 # Registro del servicio de consultas (docs/11-consultas.md)
 /consultas/
 
-# Lo propio de cada instalación: el contrato de esquema (gold_schema.json) y sus informes.
+# Lo propio de cada instalación: la lista de tablas Gold (gold_schema.json) y sus informes.
 /reports/*
 !/reports/.gitkeep
 

@@ -181,7 +181,7 @@ def database_section(check: bool) -> str:
     else:
         tables = schema.get("tables", {})
         documented = sum(1 for t in tables.values() if t.get("description"))
-        schema_html = (f"<p>Contrato de esquema generado el {escape(str(schema.get('generated_at', '?')))}: "
+        schema_html = (f"<p>Lista de tablas Gold leída de SQL Server el {escape(str(schema.get('generated_at', '?')))}: "
                        f"{len(tables)} tablas y vistas ({documented} con descripción).</p>"
                        "<div class='scroll'><table><tr><th>Tabla</th><th>Tipo</th><th>Columnas</th><th>Descripción</th></tr>"
                        + "".join(f"<tr><td>{escape(n)}</td><td>{escape(t.get('type', ''))}</td>"
@@ -194,8 +194,8 @@ conexión y su propio login, en .env.consultas.</p>
 <div class="actions"><a class="button primary" href="/admin/sqlserver">Configurar la conexión</a>
 <a class="button" href="/admin?comprobar=1#sql" data-wait="{WAIT}">Comprobar la conexión</a>
 <form method="post" action="/admin/esquema" style="margin:0" data-wait="Leyendo las tablas Gold de SQL Server…"><input type="hidden" name="csrf" value="{{csrf}}">
-<button>Actualizar el contrato de esquema</button></form></div>{result}
-<h3>Contrato de esquema</h3>{schema_html}"""
+<button>Volver a leer las tablas Gold</button></form></div>{result}
+<h3>Tablas Gold leídas</h3>{schema_html}"""
 
 
 def entra_section(who: identity.Identity) -> str:
@@ -309,7 +309,7 @@ def functionality_two() -> str:
     try:
         entries = catalog_module.load()
         schema = contract()
-        problems = catalog_module.problems_against(entries, schema) if schema else ["sin contrato de esquema"]
+        problems = catalog_module.problems_against(entries, schema) if schema else ["sin leer las tablas Gold"]
         catalog_html = state(not problems, f"{len(entries)} tablas" + (f"; problemas: {'; '.join(problems)}" if problems else ""))
         tables = "".join(f"<tr><td>{escape(t)}</td><td>{escape(', '.join(s['measures']))}</td>"
                          f"<td>{escape(', '.join(s['dimensions']))}</td></tr>" for t, s in entries.items())
@@ -382,7 +382,7 @@ publicados.</p><details><summary>Ver los primeros pasos</summary>{steps_html(ste
     except access.PermissionsError:
         roles_with_tables = 0
     schema = contract()
-    tables_state = state(True, f"{len(schema.get('tables', {}))} en el contrato") if schema else state(None, "sin leer")
+    tables_state = state(True, f"{len(schema.get('tables', {}))} leídas de SQL Server") if schema else state(None, "sin leer")
     entra_state = state(True, "activo") if auth.entra_ready() else state(None, "sin configurar")
     cards = f"""<h2>Resumen</h2><div class="cards">
 <article class="card">{ui.icon("database")}<h3>Datos</h3><ul class="facts"><li>SQL Server: {sql_state()}</li>
@@ -665,7 +665,7 @@ def first_steps() -> list[dict]:
         {"key": "sql", "icon": "database", "title": "Conectar con SQL Server", "done": sql_ready,
          "text": "El servidor, la base de datos y un login de solo lectura del almacén con las tablas Gold.",
          "action": ("/admin/sqlserver", "Configurar la conexión")},
-        {"key": "contrato", "icon": "table", "title": "Leer las tablas Gold (contrato de esquema)", "done": has_contract,
+        {"key": "contrato", "icon": "table", "title": "Leer las tablas Gold", "done": has_contract,
          "text": "Sofibot lee de SQL Server la estructura de las tablas Gold (nombres, columnas y descripciones, nunca "
                  "filas). Es lo único que ven los asistentes de IA.",
          "form": ("/admin/esquema", "Leer las tablas Gold" if not has_contract else "Volver a leerlas",
@@ -685,7 +685,7 @@ def first_steps() -> list[dict]:
          "action": ("/admin/usuarios", "Editar usuarios")},
         {"key": "ia", "icon": "spark", "title": "Conectar la IA y escribir un informe", "done": bool(drafts.list_drafts()) or bool(published),
          "text": "Cada autor conecta Claude o Codex con Sofibot desde «Conectar tu IA» y le pide un informe: "
-                 "la IA escribe el código con el contrato de esquema, sin ver los datos, y lo envía a revisión.",
+                 "la IA escribe el código con la lista de tablas Gold y sus columnas, sin ver los datos, y lo envía a revisión.",
          "action": ("/conectar", "Conectar tu IA")},
         {"key": "publicar", "icon": "check", "title": "Revisar y publicar el informe", "done": bool(published),
          "text": "Un revisor genera la vista previa con los datos reales, la comprueba y la publica.",
@@ -955,7 +955,7 @@ async def refresh_schema(request: Request):
     try:
         await run_in_threadpool(write)
         record(who.email, "actualizar esquema")
-        message = "Contrato de esquema actualizado."
+        message = "Tablas Gold leídas de nuevo."
     except Exception as exc:
         log.warning("Admin schema refresh failed: %s", exc)
         message = "No se ha podido actualizar: comprueba la conexión. Detalle en el log del portal."

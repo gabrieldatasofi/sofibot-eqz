@@ -362,7 +362,7 @@ Una instalación nueva no necesita `.env` para entrar. Sin `SOFIBOT_AUTH` el por
 3. Escribe el código y los datos de la opción elegida. Sofibot crea el administrador (las cuentas
    locales, con acceso total), borra el código (vale una sola vez) y abre **Administración**, que
    empieza por **Primeros pasos**: la lista de lo que falta hasta el primer informe publicado: SQL
-   Server, contrato de esquema, permisos, Entra ID (opcional), usuarios, conectar la IA, revisar y
+   Server, tablas Gold, permisos, Entra ID (opcional), usuarios, conectar la IA, revisar y
    publicar.
 
 Con Entra ID, el primer arranque no se da por terminado hasta que ese correo **entra de verdad**
@@ -459,12 +459,12 @@ tablas. Es la forma de entrar para configurar el resto.
 Sofibot puede leer:
 
 - solo el esquema Gold configurado (`SQLSERVER_GOLD_SCHEMA`), nunca otros esquemas;
-- para escribir informes, solo las tablas del contrato `reports/gold_schema.json`;
+- para escribir informes, solo las tablas de la lista `reports/gold_schema.json`;
 - en Consultas, solo las tablas, medidas y dimensiones del catálogo;
 - en SQL Server, solo lo que permita el login de solo lectura de `.env`.
 
 Si una cuenta de acceso total no ve una tabla del cliente, no es un problema de permisos de
-Sofibot. Revisad el esquema, el contrato, el catálogo o los permisos del login SQL.
+Sofibot. Revisad el esquema, la lista de tablas Gold, el catálogo o los permisos del login SQL.
 
 **Usuarios de Entra ID.** El rol `*` solo existe en las cuentas locales. Para que un usuario de
 Microsoft vea todas las tablas, se le da un permiso de lectura con `"*"` en Lectura de tablas (por

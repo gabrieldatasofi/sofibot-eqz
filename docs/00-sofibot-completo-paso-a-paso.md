@@ -352,7 +352,7 @@ de sus tablas.
 En **Administración**:
 
 - [ ] *SQL Server*: **Comprobar la conexión** → correcta y *Login de solo lectura: Sí*.
-- [ ] *Contrato de esquema*: si falta o está antiguo, **Actualizar el contrato de esquema**.
+- [ ] *Tablas Gold leídas*: si falta la lista o está antigua, **Volver a leer las tablas Gold**.
 - [ ] *Entra ID*: *Claves públicas de Entra ID: Accesibles*.
 - [ ] *Funcionalidad 1*: *API de informes: entra*.
 - [ ] *Funcionalidad 2*: *Servicio de consultas: Responde*.
