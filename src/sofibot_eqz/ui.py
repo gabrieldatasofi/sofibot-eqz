@@ -304,6 +304,7 @@ ul.history{list-style:none;padding:0;margin:0}ul.history li{display:flex;justify
 button.link.danger{color:#b42318}
 @media(max-width:700px){.merge-texts{grid-template-columns:1fr}}
 .import-guide{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}.import-guide .button{cursor:pointer}
+.preview-note{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:4px 16px;margin:10px 0 16px;font-size:14px}
 .style-preview{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 20px 12px;max-height:560px;overflow:auto}
 form.network label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4}form.network input{margin-top:3px;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

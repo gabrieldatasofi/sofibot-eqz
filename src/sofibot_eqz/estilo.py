@@ -118,7 +118,9 @@ la próxima vez que se generen.</p>
 <div class="actions"><button class="primary">Crear y editar</button></div></form></section>
 {ui.fold("Cómo funcionan las plantillas", """<ul><li><b>Editar</b> una plantilla y <b>Guardar</b> la sobrescribe; la versión
 anterior queda en su <b>historial</b> y se puede recuperar. <b>Guardar como plantilla nueva</b> deja la original como estaba.</li>
-<li><b>Vista previa</b>: un informe de ejemplo con datos inventados en el estilo de la plantilla (logo, colores y letra).</li>
+<li><b>Vista previa</b>: un informe de ejemplo con datos inventados en el estilo de la plantilla (logo, colores y letra).
+La guía de estilo no se ve en ella: la aplica la IA cuando escribe un informe. Para verla, pon la plantilla en uso y pide a
+tu IA un informe de prueba; revísalo en Revisión sin publicarlo.</li>
 <li><b>Mezclar dos plantillas</b>: eliges, apartado por apartado, qué coger de cada una. El resultado es una plantilla nueva.</li>
 <li>Cada autor puede añadir sus propias notas en <b>Tu perfil → Mis notas para los informes</b>. Se suman a la plantilla en
 uso y no la cambian.</li></ul>""", name="info")}"""
@@ -317,6 +319,12 @@ def editor(request: Request, template_id: str, message: str = "", typed: dict | 
          + f" Cambiada el {when(template['cambiada'])}" + (f" por {escape(template['por'])}." if template["por"] else "."), "report")}
 <style>{font_face(template_id, brand)}</style>
 <div class="actions"><a class="button" href="/admin/estilo/{template_id}/vista-previa/" target="_blank" rel="noopener">Ver la vista previa</a>{use}</div>
+<div class="preview-note"><p><b>Qué muestra la vista previa.</b> Un informe de ejemplo, siempre el mismo y con datos inventados,
+con el <b>logo, los colores y la letra</b> guardados en esta plantilla. Guarda antes los cambios: la vista previa usa lo guardado.</p>
+<p><b>Lo que dice la guía</b> (qué gráficas lleva, en qué orden, los textos, los números) no se ve aquí: solo lo aplica la IA
+cuando escribe un informe. Para verlo, pon esta plantilla en uso con «Usar en los informes» y pide a tu IA, desde Sofibot,
+un informe de prueba, por ejemplo: «Crea un borrador de informe de ventas siguiendo la guía de estilo». Revísalo en
+<a href="/revision">Revisión</a> con «Generar vista previa»: se genera con los datos de verdad pero no se publica hasta que pulses «Publicar».</p></div>
 <form method="post" action="/admin/estilo/{template_id}" id="marca" class="brand-form style-form">
 <input type="hidden" name="csrf" value="{token}"><input type="hidden" name="logo" value=""><input type="hidden" name="fichero_letra" value="">
 <label>Nombre de la plantilla<input type="text" name="plantilla" required maxlength="{plantillas.NAME_MAX}" value="{escape(get('plantilla', template['nombre']), quote=True)}"></label>
