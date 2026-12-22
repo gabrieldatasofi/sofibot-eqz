@@ -167,11 +167,35 @@ def create(name: str, who: str, source: str | None = None) -> str:
         return template_id
 
 
+# Earlier versions of Datasofi's guide (sha256 of the text without surrounding blanks): a template whose
+# guide is still exactly one of them was never edited, so ensure() gives it the current one.
+OLD_GUIDES = {"633f395a73f0dbfeb9ba4eae8764b1ca44885db42b9896a5147c753cacb63b59",
+              "03a1d495eff30fd76c5fee7dc1ea8c9207aed46396eee04f43cd382b44e9f9ca"}
+
+
+def _fingerprint(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()
+
+
 def ensure() -> None:
-    """The first time: Datasofi's template, in use."""
+    """The first time: Datasofi's template, in use. Untouched copies of an earlier Datasofi guide get the
+    current one (the earlier text stays in the history)."""
     with _lock:
-        if not all_templates():
+        templates = all_templates()
+        if not templates:
             create("Plantilla de Datasofi", "Sofibot")
+            return
+        for template in templates:
+            path = folder(template["id"]) / "guia.md"
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if _fingerprint(text) in OLD_GUIDES:
+                snapshot(template["id"], "Sofibot")
+                _write(path, datasofi_guide())
 
 
 def use(template_id: str) -> None:

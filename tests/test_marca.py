@@ -97,3 +97,23 @@ def test_the_company_uploads_its_own_font(template, tmp_path):
         marca.save("", "barra", marca.DATASOFI, "comic-sans")
     marca.reset()
     assert marca.font_file() is None and marca.load()["letra"] == "roboto"
+
+
+def test_untouched_copies_of_an_earlier_datasofi_guide_get_the_current_one(folders):
+    import subprocess
+
+    first = plantillas.create("Antigua", "test")
+    edited = plantillas.create("Cambiada", "test")
+    try:
+        old = subprocess.run(["git", "show", "55ed81a:src/sofibot_eqz/guia_de_estilo.md"], capture_output=True,
+                             check=True, cwd=plantillas.TEMPLATE.parents[2]).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("needs the git history of the earlier guide")
+    (plantillas.folder(first) / "guia.md").write_text(old, encoding="utf-8")
+    (plantillas.folder(edited) / "guia.md").write_text(old + "\n- Una línea nuestra.\n", encoding="utf-8")
+    plantillas.ensure()
+    assert plantillas.guide(first) == plantillas.datasofi_guide()
+    assert plantillas.history(first)  # the earlier text stays in its history
+    assert "Una línea nuestra" in plantillas.guide(edited)  # edited by someone: left as it is
+    plantillas.ensure()
+    assert len(plantillas.history(first)) == 1

@@ -619,6 +619,9 @@ importer.addEventListener('change',()=>{const chosen=importer.files[0];if(!chose
     guide.value=text.replace(/\\r\\n/g,'\\n');said.textContent='Importado «'+chosen.name+'». Revísalo y pulsa «Guardar» (o «Guardar como plantilla nueva»).';
     guide.focus();}).catch(()=>{said.textContent='No se ha podido leer el fichero.';});
   importer.value='';});
+document.getElementById('cargar-ejemplo').addEventListener('click',()=>{
+  if(guide.value.trim()&&!confirm('¿Sustituir el texto del cuadro por la guía de ejemplo de Datasofi? No se guarda hasta que pulses «Guardar».'))return;
+  guide.value=document.getElementById('guia-ejemplo').value;said.textContent='Cargada la guía de ejemplo de Datasofi. Cámbiala a tu gusto y pulsa «Guardar».';guide.focus();});
 file.addEventListener('change',()=>{const chosen=file.files[0];if(!chosen)return;const reader=new FileReader();
   reader.onload=()=>{hidden.value=reader.result;sample.querySelectorAll('img.logo').forEach(img=>{img.src=reader.result;img.hidden=false;});};
   reader.readAsDataURL(chosen);});
@@ -702,6 +705,8 @@ siempre, diga lo que diga la guía. No pongas datos de la empresa: la lee la IA.
 <li>La plantilla de Datasofi es un ejemplo completo: cambia, quita o añade apartados a vuestro gusto.</li></ul>
 <div class="import-guide"><label class="button" for="importar-guia">Importar un fichero Markdown…</label>
 <input type="file" id="importar-guia" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+<button type="button" id="cargar-ejemplo">Cargar la guía de ejemplo de Datasofi</button>
+<textarea id="guia-ejemplo" hidden aria-hidden="true">{escape(plantillas.datasofi_guide())}</textarea>
 <span class="meta" id="importada" role="status">Sustituye el texto de abajo; no se guarda hasta que pulses «Guardar».</span></div>
 <label for="guia" class="sr">Guía de estilo en Markdown</label>
 <textarea id="guia" name="guia" rows="26" spellcheck="true" maxlength="{plantillas.GUIDE_MAX_CHARS}">{escape(guide_text)}</textarea>
