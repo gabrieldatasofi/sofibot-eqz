@@ -59,3 +59,30 @@ def test_invalid_tables_are_rejected():
         Report("t").add_table("T", ["a"], [[1]], formats={"a": "pesetas"})
     with pytest.raises(ValueError):
         Report("t").add_table("T", ["a", "b"], [[1]])
+
+
+def test_dashboard_visuals(tmp_path):
+    """Donut, gauge, treemap, combo, grouped bars, area, KPI with change and summary card."""
+    from sofibot_eqz import Chart, Report
+
+    report = Report("Cuadro", lang="es")
+    report.add_kpi("Ingresos", 580450, format="integer", change=0.125)
+    report.add_kpi("Gastos", 320750, format="integer", change=0.082, higher_is_better=False)
+    report.add_chart(Chart.donut("Partes", ["A", "B"], [3, 1], center="4"))
+    report.add_chart(Chart.gauge("Margen", 0.285, maximum=0.5, target=0.3, format="percent"))
+    report.add_chart(Chart.treemap("Canales", ["Web", "Tienda"], [7, 3]))
+    report.add_chart(Chart.combo("Ventas", ["Ene", "Feb"], [1, 2], [1, 3], bar_name="Ventas", line_name="Acumulado"))
+    report.add_chart(Chart.bars("Años", ["T1", "T2"], {"2025": [1, 2], "2026": [2, 3]}, stacked=True))
+    report.add_chart(Chart.area("Visitas", ["Ene", "Feb"], {"Europa": [1, 2]}))
+    report.add_chart(Chart.bar("Top", ["x"], [1], orientation="h", show_values=True))
+    report.add_summary("Trimestre", [("Actual", 180200, "eur"), ("Crecimiento", 0.123, "change"), ("Proyección", None)])
+    report.write(tmp_path / "out")
+    text = (tmp_path / "out" / "index.html").read_text(encoding="utf-8")
+    assert "580.450" in text and "▲" in text and 'class="trend up"' in text and 'class="trend down"' in text  # costs up: red
+    assert "180.200,00 €" in text and "+12,3 %" in text and "—" in text and 'class="panel table-panel summary' in text
+    for kind in ('"type": "indicator"', '"type": "treemap"', '"hole": 0.6', '"yaxis": "y2"', '"barmode": "stack"', '"fill": "tozeroy"',
+                 '"texttemplate"', '"separators": ",."'):
+        assert kind in text or kind.replace(": ", ":") in text, kind
+    import pytest
+    with pytest.raises(ValueError):
+        report.add_summary("Mal", [("solo nombre",)])

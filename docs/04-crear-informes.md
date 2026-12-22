@@ -110,10 +110,14 @@ report = Report.from_manifest(PROJECT, subtitle="01/2026 – 06/2026", kpi_colum
 
 | Método | Qué añade |
 |---|---|
-| `add_kpi(etiqueta, valor, detail="", format=None)` | Tarjeta KPI. `format`: `integer`, `number`, `percent` (0,25 → 25 %) o `currency` (USD). Para euros, pasar el texto ya formateado: `f"{valor:,.0f} €"` |
-| `add_chart(Chart.bar(título, etiquetas, valores, orientation="v"/"h"))` | Gráfico de barras |
-| `add_chart(Chart.line(título, etiquetas, valores))` | Gráfico de líneas |
-| `add_chart(Chart.pie(título, etiquetas, valores))` | Gráfico circular |
+| `add_kpi(etiqueta, valor, detail="", format=None, change=None, higher_is_better=True)` | Tarjeta KPI. `format`: `integer`, `number`, `percent` (0,25 → 25 %), `eur` o `currency` (USD). `change`: cambio frente al periodo anterior, con flecha ▲ / ▼ en verde o rojo (`higher_is_better=False` para gastos); `change_format="pp"` en puntos porcentuales |
+| `add_chart(Chart.bar(título, etiquetas, valores, orientation="v"/"h", show_values=False))` | Barras; `show_values=True` escribe el valor en cada barra |
+| `add_chart(Chart.bars(título, etiquetas, {"2025": [...], "2026": [...]}, stacked=False))` | Varias series de barras, juntas o apiladas |
+| `add_chart(Chart.line(...))` / `Chart.area(título, etiquetas, valores o {nombre: valores})` | Líneas; área rellena bajo la línea |
+| `add_chart(Chart.combo(título, etiquetas, barras, línea, bar_name=, line_name=))` | Barras con una línea encima y su propio eje a la derecha (ventas y acumulado) |
+| `add_chart(Chart.donut(título, etiquetas, valores, center=""))` / `Chart.pie` / `Chart.treemap` | Partes de un total con su porcentaje |
+| `add_chart(Chart.gauge(título, valor, maximum=, target=None, format="percent"))` | Medidor: un valor frente a un objetivo |
+| `add_summary(título, [(nombre, valor, formato), ...])` | Tarjeta de pares nombre–valor (trimestre actual, anterior, crecimiento) |
 | `add_chart(Chart(título, trazas, views={"Ventas": trazas1, "Margen": trazas2}))` | Gráfico [Plotly](https://plotly.com/javascript/) libre, con botones para cambiar de vista |
 | `add_table(título, columnas, filas, formats={...}, filters=[...], source=TableSource(TABLE, "gold"))` | Tabla. Con `filters` es interactiva: búsqueda, desplegables por columna y orden. `filters=[]` = solo búsqueda y orden |
 | `add_link(texto, href)` | Enlace bajo el título, por ejemplo al Excel |

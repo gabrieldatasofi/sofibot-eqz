@@ -86,6 +86,9 @@ class KPI:
     value: Any
     detail: str = ""
     format: str | None = None
+    change: Any = None              # vs. the previous period: ▲ / ▼ under the value
+    change_format: str = "percent"  # percent (0.125 = 12.5 %), pp (percentage points) or the value's format
+    higher_is_better: bool = True   # green when it goes up (False: costs, returns…)
 
     def display_value(self) -> str:
         if self.format == "currency":
@@ -115,13 +118,86 @@ class Chart:
 
     @classmethod
     def bar(
-        cls, title: str, labels: Iterable, values: Iterable, *, orientation: str = "v", width: str = "half"
+        cls, title: str, labels: Iterable, values: Iterable, *, orientation: str = "v", width: str = "half",
+        show_values: bool = False,
     ) -> "Chart":
+        """show_values: each bar shows its value (inside, or above when it does not fit)."""
         if orientation == "h":
             trace = {"x": list(values), "y": list(labels), "type": "bar", "orientation": "h"}
         else:
             trace = {"x": list(labels), "y": list(values), "type": "bar"}
+        if show_values:
+            trace.update(texttemplate="%{" + ("x" if orientation == "h" else "y") + ":,.4~r}", textposition="auto",
+                         cliponaxis=False)
         return cls(title, [trace], width=width)
+
+    @classmethod
+    def bars(
+        cls, title: str, labels: Iterable, series: dict[str, Iterable], *, stacked: bool = False,
+        orientation: str = "v", width: str = "half",
+    ) -> "Chart":
+        """Several series side by side ({"2025": [...], "2026": [...]}), or one on top of another (stacked)."""
+        labels = list(labels)
+        traces = [({"x": list(values), "y": labels, "orientation": "h"} if orientation == "h" else {"x": labels, "y": list(values)})
+                  | {"type": "bar", "name": str(name)} for name, values in series.items()]
+        return cls(title, traces, layout={"barmode": "stack" if stacked else "group"}, width=width)
+
+    @classmethod
+    def area(cls, title: str, labels: Iterable, series: Iterable | dict[str, Iterable], *, width: str = "full") -> "Chart":
+        """A line with the area under it filled: one series (a list of values) or several ({name: values})."""
+        labels = list(labels)
+        named = series if isinstance(series, dict) else {"": series}
+        traces = [{"x": labels, "y": list(values), "type": "scatter", "mode": "lines", "line": {"shape": "spline", "width": 2},
+                   "fill": "tozeroy", **({"name": str(name)} if name else {})} for name, values in named.items()]
+        return cls(title, traces, width=width)
+
+    @classmethod
+    def combo(
+        cls, title: str, labels: Iterable, bars: Iterable, line: Iterable, *, bar_name: str = "", line_name: str = "",
+        second_axis: bool = True, width: str = "full",
+    ) -> "Chart":
+        """Bars and a line over them, e.g. monthly sales and the cumulative total. second_axis: the line has its
+        own scale on the right (for magnitudes of a different size)."""
+        labels = list(labels)
+        traces = [{"x": labels, "y": list(bars), "type": "bar", "name": bar_name or "1"},
+                  {"x": labels, "y": list(line), "type": "scatter", "mode": "lines+markers", "name": line_name or "2",
+                   "line": {"width": 3}, **({"yaxis": "y2"} if second_axis else {})}]
+        layout = {"yaxis2": {"overlaying": "y", "side": "right", "showgrid": False, "automargin": True}} if second_axis else {}
+        return cls(title, traces, layout=layout, width=width)
+
+    @classmethod
+    def donut(cls, title: str, labels: Iterable, values: Iterable, *, center: str = "", width: str = "half") -> "Chart":
+        """Parts of a total with their percentage; center: a short text in the hole (the total, for example)."""
+        trace = {"labels": list(labels), "values": list(values), "type": "pie", "hole": 0.6, "sort": False,
+                 "textinfo": "percent", "textposition": "outside", "automargin": True}
+        layout = {"annotations": [{"text": center, "showarrow": False, "font": {"size": 20}}]} if center else {}
+        return cls(title, [trace], layout=layout | {"showlegend": True}, width=width)
+
+    @classmethod
+    def gauge(
+        cls, title: str, value: float, *, maximum: float, minimum: float = 0, target: float | None = None,
+        format: str = "number", width: str = "half", height: int = 300,
+    ) -> "Chart":
+        """One value on a dial between minimum and maximum (a margin, a target met). target: a mark on the dial.
+        format: number, integer or percent (0.285 = 28.5 %)."""
+        percent = format == "percent"
+        trace = {"type": "indicator", "mode": "gauge+number", "value": value,
+                 "number": {"valueformat": ".1%" if percent else (",.0f" if format == "integer" else ",.2f")},
+                 "gauge": {"axis": {"range": [minimum, maximum], **({"tickformat": ".0%"} if percent else {})},
+                           "bar": {"color": "#2C3968", "thickness": 0.3},
+                           "steps": [{"range": [minimum + (maximum - minimum) * a, minimum + (maximum - minimum) * b], "color": c}
+                                     for a, b, c in ((0, 1 / 3, "#F6D5D1"), (1 / 3, 2 / 3, "#F8E7C8"), (2 / 3, 1, "#D3EDE3"))],
+                           **({"threshold": {"line": {"color": "#D16B1B", "width": 4}, "value": target}} if target is not None else {})}}
+        return cls(title, [trace], layout={"margin": {"l": 30, "r": 30, "t": 40, "b": 20}}, width=width, height=height,
+                   download=False)
+
+    @classmethod
+    def treemap(cls, title: str, labels: Iterable, values: Iterable, *, width: str = "half") -> "Chart":
+        """Parts of a total as rectangles of proportional size, with the name and the percentage."""
+        labels = [str(label) for label in labels]
+        trace = {"type": "treemap", "labels": labels, "parents": [""] * len(labels), "values": list(values),
+                 "textinfo": "label+percent root", "branchvalues": "total"}
+        return cls(title, [trace], layout={"margin": {"l": 10, "r": 10, "t": 40, "b": 10}}, width=width)
 
     @classmethod
     def line(cls, title: str, labels: Iterable, values: Iterable, *, width: str = "full") -> "Chart":
@@ -222,6 +298,14 @@ class Chart:
 
 
 @dataclass
+class Summary:
+    """A card of name–value pairs (this quarter, last quarter, growth…): Report.add_summary."""
+    title: str
+    rows: list[tuple[str, Any, str | None]]
+    width: str = "half"
+
+
+@dataclass
 class TableSource:
     """Warehouse table a report table was computed from, shown above the table."""
     table: str
@@ -295,8 +379,25 @@ class Report:
         manifest = json.loads((project_dir / "report.json").read_text(encoding="utf-8"))
         return cls(manifest["name"], manifest.get("description", ""), subtitle, kpi_columns, lang)
 
-    def add_kpi(self, label: str, value: Any, *, detail: str = "", format: str | None = None) -> "Report":
-        self.kpis.append(KPI(label, value, detail, format))
+    def add_kpi(self, label: str, value: Any, *, detail: str = "", format: str | None = None, change: Any = None,
+                change_format: str = "percent", higher_is_better: bool = True) -> "Report":
+        """change: how much it moved vs. the previous period (0.125 = +12.5 %), shown as ▲ / ▼ in green or red.
+        higher_is_better=False for costs or returns, where going up is bad. None: no arrow."""
+        self.kpis.append(KPI(label, value, detail, format, change, change_format, higher_is_better))
+        return self
+
+    def add_summary(self, title: str, rows: Iterable[Iterable], *, width: str = "half") -> "Report":
+        """A card of name–value pairs: rows of (name, value) or (name, value, format), the format as in the
+        tables (integer, number, percent, eur, usd, date, month, change). A value of None shows a dash."""
+        if width not in {"half", "full"}:
+            raise ValueError("Summary width must be 'half' or 'full'")
+        clean = []
+        for row in rows:
+            row = list(row)
+            if len(row) not in (2, 3):
+                raise ValueError("Each summary row is (name, value) or (name, value, format)")
+            clean.append((str(row[0]), row[1], row[2] if len(row) == 3 else None))
+        self.components.append(Summary(title, clean, width))
         return self
 
     def add_chart(self, chart: Chart) -> "Report":
@@ -567,9 +668,20 @@ class Report:
             if kpi.format == "percent":
                 numeric_value = float(kpi.value)
                 sentiment = " positive" if numeric_value > 0 else " negative" if numeric_value < 0 else " neutral"
+            # Numbers in the report's language (1.766 and 28,5 % in Spanish); text as it is
+            numeric = isinstance(kpi.value, (int, float, Decimal)) and not isinstance(kpi.value, bool)
+            shown = format_value(float(kpi.value), kpi.format, self.lang) if kpi.format and numeric else kpi.display_value()
+            trend = ""
+            if kpi.change is not None:
+                change = float(kpi.change)
+                kind = {"percent": "change", "pp": "pp"}.get(kpi.change_format, kpi.change_format)
+                good = (change > 0) == kpi.higher_is_better
+                arrow, state = ("▲" if change > 0 else "▼", "up" if good else "down") if change else ("■", "flat")
+                trend = (f'<em class="trend {state}"><span aria-hidden="true">{arrow}</span> '
+                         f'{escape(format_value(change, kind, self.lang))}</em>')
             cards.append(
                 f'<article class="kpi{sentiment}"><span>{escape(kpi.label)}</span>'
-                f'<div class="kpi-value"><strong>{escape(kpi.display_value())}</strong>'
+                f'<div class="kpi-value"><strong>{escape(shown)}</strong>{trend}'
                 f'<small>{escape(kpi.detail)}</small></div></article>'
             )
         for number, kpi in enumerate(self.dynamic_kpis):
@@ -618,6 +730,9 @@ class Report:
             if isinstance(component, DynamicTable):
                 html_parts.append(self._render_dynamic_table(component, f"table-{index}", width_class))
                 continue
+            if isinstance(component, Summary):
+                html_parts.append(self._render_summary(component, f"table-{index}", width_class))
+                continue
             if isinstance(component, DynamicChart):
                 component = self._static_chart(component, f"chart-{index}")
             if isinstance(component, Chart):
@@ -646,7 +761,8 @@ class Report:
                 text = LABELS[self.lang]
                 # The labels of the category axis (names on the left of horizontal bars) can be narrower, in
                 # more lines, leaving more room for the bars, or wider.
-                sizes = ([("labels_narrower", "⇤"), ("labels_wider", "⇥"), ("shorter", "−"), ("taller", "+")]
+                axes = any(trace.get("type", "scatter") not in ("pie", "treemap", "indicator") for trace in component.traces)
+                sizes = ([("labels_narrower", "⇤"), ("labels_wider", "⇥")] if axes else []) + ([("shorter", "−"), ("taller", "+")]
                          + ([("wider", "⇔")] if not width_class else []))
                 size = (f'<div class="chart-size" role="group" aria-label="{escape(text["size"].format(title=component.title), quote=True)}">'
                         + "".join(f'<button type="button" data-resize="{chart_id}" data-size="{key}" title="{escape(text[key], quote=True)}" '
@@ -665,6 +781,7 @@ class Report:
                     "paper_bgcolor": "white",
                     "plot_bgcolor": "white",
                     "font": {"family": "Roboto, Arial, sans-serif", "color": "#2C3968"},
+                    **({"separators": ",."} if self.lang == "es" else {}),
                     "colorway": ["#2C3968", "#D16B1B", "#279CDB", "#5DAEAB", "#8BB8EF", "#E8C295", "#8DD9BD", "#B9DEF5"],
                     # automargin: the axes make room for long labels instead of cutting them.
                     "xaxis": {"gridcolor": "#eef2f7", "linecolor": "#dfe5ee", "automargin": True,
@@ -764,6 +881,19 @@ class Report:
                 f'<div class="table-scroll"><table><thead><tr>{headers}</tr></thead><tbody></tbody></table></div>'
                 f'<button type="button" class="button ghost more" hidden>{escape(text["more"])}</button>'
                 f'<script type="application/json" class="explorer-data">{payload}</script></article>')
+
+    def _render_summary(self, summary: Summary, panel_id: str, width_class: str) -> str:
+        """A card of name–value pairs. table-N: the reviewer's bar can hide it like a table."""
+        rows = []
+        for name, value, kind in summary.rows:
+            if kind in ("change", "pp") and value is not None:
+                text, state = format_value(float(value), kind, self.lang), "up" if float(value) > 0 else "down" if float(value) < 0 else ""
+                text = ("▲ " if state == "up" else "▼ " if state == "down" else "") + text
+            else:
+                text, state = (display_value(value, kind, self.lang) if value is not None else "—"), ""
+            rows.append(f'<div><dt>{escape(name)}</dt><dd{f" class={chr(34)}{state}{chr(34)}" if state else ""}>{escape(text)}</dd></div>')
+        return (f'<article class="panel table-panel summary {width_class}" id="{panel_id}"><div class="chart-header">'
+                f'<h2>{escape(summary.title)}</h2></div><dl class="summary-rows">{"".join(rows)}</dl></article>')
 
     def _render_table(self, table: Table, table_id: str, width_class: str) -> str:
         if table.filters is not None:
@@ -913,6 +1043,12 @@ main{max-width:1280px;margin:auto;padding:28px 24px 56px}
 .kpi-value{display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
 .kpi strong{display:block;margin:0 0 3px;font-size:22px;line-height:1.1}
 .kpi small{display:block;min-height:13px;color:var(--muted);font-size:12px}
+.kpi .trend{font-style:normal;font-weight:600;font-size:13px;margin-top:2px}.kpi .trend.up{color:var(--ok)}
+.kpi .trend.down{color:var(--bad)}.kpi .trend.flat{color:var(--muted)}
+.summary-rows{margin:0;padding:4px 18px 16px}.summary-rows div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;
+  border-bottom:1px solid var(--line)}.summary-rows div:last-child{border-bottom:0}.summary-rows dt{color:var(--muted)}
+.summary-rows dd{margin:0;font-weight:600;font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
+.summary-rows dd.up{color:var(--ok)}.summary-rows dd.down{color:var(--bad)}
 .kpi.positive strong{color:var(--ok)}.kpi.negative strong{color:var(--bad)}.kpi.neutral strong{color:var(--muted)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .panel{position:relative;padding:16px;min-width:0}
@@ -1160,7 +1296,8 @@ document.querySelectorAll('[data-download-chart]').forEach(button=>button.addEve
   const plotted=document.getElementById(chart.id)?.data;  // what is drawn now: view, granularity, report filters
   const traces=plotted&&plotted.length?plotted:chart.view?chart.views[chart.view]:chart.traces;
   const series=traces.filter(t=>t.visible!==false).map((t,index)=>{
-    const pie=t.type==='pie',flip=t.orientation==='h',values=(pie?t.values:flip?t.x:t.y)||[];
+    if(t.type==='indicator')return {name:labels.value,categories:[chart.title],values:[t.value]};
+    const pie=t.type==='pie'||t.type==='treemap',flip=t.orientation==='h',values=(pie?t.values:flip?t.x:t.y)||[];
     const categories=(pie?t.labels:flip?t.y:t.x)||values.map((_,i)=>i+1);
     return {name:String(t.name||(traces.length>1?labels.series+' '+(index+1):labels.value)),categories,values};
   });

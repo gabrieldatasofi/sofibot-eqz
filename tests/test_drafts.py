@@ -445,7 +445,7 @@ TABLE = "gold.month_store"
 report = Report("Ventas", lang="es")
 report.add_chart(Chart.bar("x", [1], [2]))
 report.add_pie_chart("y")
-Chart.donut("z", [], [])
+Chart.radar("z", [], [])
 """
     drafts.write_file("ventas", "generate.py", code, actor="laura@eqz.test")
     problems = "\n".join(drafts.check_draft("ventas")["problems"])
@@ -453,7 +453,7 @@ Chart.donut("z", [], [])
     assert "pandas" not in problems.replace("available: numpy, pandas", "")
     assert "line 4: a report cannot use subprocess" in problems
     assert "sofibot_eqz has no 'Dashboard'" in problems
-    assert "line 9: Report has no method 'add_pie_chart'" in problems and "line 10: Chart has no method 'donut'" in problems
+    assert "line 9: Report has no method 'add_pie_chart'" in problems and "line 10: Chart has no method 'radar'" in problems
     assert "add_chart" not in problems and "bar" not in problems.replace("Chart has no", "")
     guide = drafts.report_guide()
     assert "What this Sofibot has installed" in guide and "`pandas`" in guide and "Report.add_chart(" in guide

@@ -62,12 +62,15 @@ charts.forEach(node=>{const c=chart(node.id);const current=(node.data?.[0]?.type
   const height=()=>Math.round(node.getBoundingClientRect().height)||380;
   const labels=()=>Number(node.dataset.labelWidth)||Math.max(6,...((node.data?.[0]?.orientation==='h'?node.data[0].y:node.data?.[0]?.x)||[]).map(x=>String(x).length));
   const parts=[];
-  if(may('tipo'))parts.push(el('label',{},'Tipo ',type));
+  // Bars and lines can change into each other; donuts, dials, treemaps and combined charts keep their type
+  const simple=(node.data||[]).every(t=>t.type==='bar'||(t.type==='scatter'&&!t.fill&&!t.yaxis));
+  const axes=categories(node).labels.length>0;
+  if(may('tipo')&&simple)parts.push(el('label',{},'Tipo ',type));
   if(may('ver'))parts.push(el('label',{},shown,'Se ve'));
   if(may('tamano'))parts.push(el('label',{},wide,'Ancho completo'),
     el('div',{className:'row'},'Alto ',el('button',{type:'button',title:'Más baja',on:{click:step('alto',-80,200,1600,height)}},'−'),
       el('button',{type:'button',title:'Más alta',on:{click:step('alto',80,200,1600,height)}},'+')));
-  if(may('etiquetas'))parts.push(el('div',{className:'row'},'Etiquetas ',el('button',{type:'button',title:'Más estrechas',on:{click:step('etiquetas',-6,6,200,labels)}},'⇤'),
+  if(may('etiquetas')&&axes)parts.push(el('div',{className:'row'},'Etiquetas ',el('button',{type:'button',title:'Más estrechas',on:{click:step('etiquetas',-6,6,200,labels)}},'⇤'),
       el('button',{type:'button',title:'Más anchas',on:{click:step('etiquetas',6,6,200,labels)}},'⇥')));
   if(parts.length)body.append(el('div',{className:'item'},el('b',{},titleOf(node)),...parts));
 });

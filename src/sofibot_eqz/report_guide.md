@@ -111,8 +111,19 @@ Page, `Report.from_manifest(PROJECT, subtitle="", kpi_columns=4, lang="es")`:
 
 | Method | Adds |
 |---|---|
-| `add_kpi(label, value, detail="", format=None)` | KPI card. `format`: `integer`, `number`, `percent` (0.25 → 25 %), `currency` (USD); for euros pass text such as `f"{v:,.0f} €"` |
-| `add_chart(Chart.bar/line/pie(title, labels, values))` | Chart; `Chart.bar(..., orientation="h")` for horizontal bars; `width="half"` or `"full"` |
+| `add_kpi(label, value, detail="", format=None, change=None, change_format="percent", higher_is_better=True)` | KPI card. `format`: `integer`, `number`, `percent` (0.25 → 25 %), `eur`, `currency` (USD). `change`: vs. the previous period (0.125 → ▲ +12.5 % in green); `change_format="pp"` for percentage points; `higher_is_better=False` for costs. Compute the change from totals of whole periods |
+| `add_chart(Chart.bar(title, labels, values, orientation="v"/"h", show_values=False))` | Bars; `show_values=True` writes each value on its bar |
+| `add_chart(Chart.bars(title, labels, {"2025": [...], "2026": [...]}, stacked=False))` | Several series of bars: compare years, or parts stacked |
+| `add_chart(Chart.line(...))` / `Chart.area(title, labels, values or {name: values})` | Evolution in time; area fills under the line |
+| `add_chart(Chart.combo(title, labels, bars, line, bar_name=, line_name=, second_axis=True))` | Bars and a line over them (sales and cumulative, sales and margin %): the line has its own scale on the right |
+| `add_chart(Chart.donut(title, labels, values, center=""))` / `Chart.pie(...)` / `Chart.treemap(title, labels, values)` | Parts of a total (at most 6–7 parts in a donut; treemap for more) |
+| `add_chart(Chart.gauge(title, value, maximum=, minimum=0, target=None, format="percent"))` | One value on a dial, against a target |
+| `add_summary(title, [(name, value, format), ...])` | A card of name–value pairs (this quarter, last quarter, growth); formats as in tables, `change` shows ▲ / ▼ |
+
+Every chart and summary is a card: `width="half"` (two per row) or `"full"`. A dashboard-like page: the KPIs on
+top, then cards with a different visual each, chosen for what it shows (time → line/area/combo, ranking →
+horizontal bars with values, parts → donut/treemap, a target → gauge). Never invent a card the Gold tables
+cannot fill: leave it out and tell the user what data is missing.
 | `add_chart(Chart(title, traces, views={"Ventas": t1, "Margen": t2}))` | Free Plotly chart with view buttons |
 | `add_table(title, columns, rows, formats={...}, filters=[...], source=TableSource(TABLE, "gold"))` | Table; with `filters` it gets search, column drop-downs and sorting |
 | `add_link(text, href)` / `add_note(text)` | Link under the title / note at the end |
