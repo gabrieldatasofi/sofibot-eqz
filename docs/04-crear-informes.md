@@ -351,6 +351,11 @@ personas que quizá no pueden ver esas tablas.
 
 ### Gráficas con etiquetas largas
 
+En cada gráfica, **⇤** y **⇥** estrechan o ensanchan la zona de las etiquetas del eje de categorías
+(los nombres a la izquierda de las barras horizontales): con menos ancho, cada nombre se parte en
+varias líneas y la gráfica crece para que no se pisen. Las etiquetas de más de 32 caracteres
+empiezan ya partidas. Como los demás botones de tamaño, solo cambia lo que ve quien lo lee.
+
 Los ejes dejan sitio solos a las etiquetas largas. Además, quien lee el informe puede hacer
 cada gráfica más alta o más baja (botones **−** y **+**, o arrastrando su esquina inferior
 derecha) y ponerla a todo el ancho (**⇔**). No se guarda: es solo para esa lectura.

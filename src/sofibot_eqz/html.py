@@ -48,6 +48,7 @@ LABELS = {
         "excel": "Excel", "download_filtered": "Download the rows shown, with the current filters and order, as an Excel sheet",
         "download_table": "Download this table as an Excel sheet", "download_chart": "Download the chart data as an Excel sheet",
         "size": "{title}: size", "taller": "Taller", "shorter": "Shorter", "wider": "Full width",
+        "labels_narrower": "Narrower labels (more lines)", "labels_wider": "Wider labels (fewer lines)",
         "category": "Category", "value": "Value", "series": "Series",
         "filters": "Filters", "from": "{label} from", "to": "to", "reset": "Reset filters",
         "granularity": "{title}: granularity", "active": "({count} active)",
@@ -62,6 +63,7 @@ LABELS = {
         "excel": "Excel", "download_filtered": "Descargar en una hoja de Excel las filas que se ven, con los filtros y el orden actuales",
         "download_table": "Descargar esta tabla en una hoja de Excel", "download_chart": "Descargar los datos del gráfico en una hoja de Excel",
         "size": "{title}: tamaño", "taller": "Más alta", "shorter": "Más baja", "wider": "Ancho completo",
+        "labels_narrower": "Etiquetas más estrechas (en más líneas)", "labels_wider": "Etiquetas más anchas (en menos líneas)",
         "category": "Categoría", "value": "Valor", "series": "Serie",
         "filters": "Filtros", "from": "{label} desde", "to": "hasta", "reset": "Quitar filtros",
         "granularity": "{title}: granularidad", "active": "({count} activos)",
@@ -602,7 +604,10 @@ class Report:
                 # Whoever reads the report can make a chart taller, shorter or as wide as the page (long labels);
                 # the corner of the chart can also be dragged. Nothing is saved: it is only for this reading.
                 text = LABELS[self.lang]
-                sizes = [("shorter", "−"), ("taller", "+")] + ([("wider", "⇔")] if not width_class else [])
+                # The labels of the category axis (names on the left of horizontal bars) can be narrower, in
+                # more lines, leaving more room for the bars, or wider.
+                sizes = ([("labels_narrower", "⇤"), ("labels_wider", "⇥"), ("shorter", "−"), ("taller", "+")]
+                         + ([("wider", "⇔")] if not width_class else []))
                 size = (f'<div class="chart-size" role="group" aria-label="{escape(text["size"].format(title=component.title), quote=True)}">'
                         + "".join(f'<button type="button" data-resize="{chart_id}" data-size="{key}" title="{escape(text[key], quote=True)}" '
                                   f'aria-label="{escape(text[key], quote=True)}"{" aria-pressed=" + chr(34) + "false" + chr(34) if key == "wider" else ""}>'
@@ -941,9 +946,44 @@ REPORT_JS = """const config={responsive:true,displaylogo:false};charts.forEach(c
     if(button.dataset.size==='taller')el.style.height=Math.min(height+120,1600)+'px';
     if(button.dataset.size==='shorter')el.style.height=Math.max(height-120,200)+'px';
     if(button.dataset.size==='wider'){const panel=el.closest('.panel'),wide=panel.classList.toggle('wide');button.setAttribute('aria-pressed',String(wide));}
+    if(button.dataset.size==='labels_narrower'||button.dataset.size==='labels_wider'){
+      const longest=Math.max(0,...categories(el).labels.map(l=>String(l).length));if(!longest)return;
+      const now=Number(el.dataset.labelWidth)||longest;
+      const next=button.dataset.size==='labels_narrower'?Math.max(6,Math.min(now,longest)-6):now+6;
+      if(next>=longest)delete el.dataset.labelWidth;else el.dataset.labelWidth=String(next);
+      relabel(el.id);return;
+    }
     redraw(el);
   }));
 })();
+// Category labels wrapped at a width (in characters) the reader chose: words go to the next line.
+function categories(el){
+  const trace=(el.data||[])[0]||{};const horizontal=trace.orientation==='h';
+  const labels=(horizontal?trace.y:trace.x)||[];
+  return {axis:horizontal?'yaxis':'xaxis',labels:labels.every(l=>typeof l==='string')?[...new Set(labels)]:[]};
+}
+function wrap(text,width){
+  const lines=[];let line='';
+  String(text).split(/\\s+/).forEach(word=>{if(line&&(line+' '+word).length>width){lines.push(line);line=word;}else line=line?line+' '+word:word;});
+  if(line)lines.push(line);return lines.join('<br>');
+}
+function relabel(id){
+  const el=document.getElementById(id);if(!el||!el.data)return;
+  const {axis,labels}=categories(el);if(!labels.length)return;
+  const width=Number(el.dataset.labelWidth);
+  if(!el.dataset.baseHeight)el.dataset.baseHeight=String(el.getBoundingClientRect().height);
+  const wrapped=width?labels.map(l=>wrap(l,width)):labels;
+  if(axis==='yaxis'){  // horizontal bars: each row needs room for its label's lines, or they overlap
+    const lines=Math.max(1,...wrapped.map(l=>String(l).split('<br>').length));
+    el.style.height=Math.max(Number(el.dataset.baseHeight),labels.length*(lines*15+10)+150)+'px';
+  }
+  Plotly.relayout(el,width?{[axis+'.tickmode']:'array',[axis+'.tickvals']:labels,[axis+'.ticktext']:wrapped}
+                         :{[axis+'.tickmode']:null,[axis+'.tickvals']:null,[axis+'.ticktext']:null});
+}
+// Very long labels start wrapped, so the bars keep their room; the reader can widen them.
+charts.forEach(c=>{const el=document.getElementById(c.id);if(!el)return;
+  const longest=Math.max(0,...categories(el).labels.map(l=>String(l).length));
+  if(longest>32){el.dataset.labelWidth='26';relabel(c.id);}});
 document.querySelectorAll('.chart-controls button').forEach(button=>button.addEventListener('click',()=>{
   const chart=charts.find(item=>item.id===button.dataset.chart);if(!chart||!chart.views)return;
   const patch=chart.viewLayouts?.[button.dataset.view]||{};
