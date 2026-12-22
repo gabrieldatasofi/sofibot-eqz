@@ -120,6 +120,7 @@ ICONS = {  # 24x24 line icons (drawn for Sofibot)
     "check": '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.5"/>',
     "eye": '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
     "book": '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5A2.5 2.5 0 0 0 6.5 22H20v-3"/>',
+    "folder": '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
     "gear": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
     "terminal": '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/>',
     "desktop": '<rect x="2.5" y="3.5" width="19" height="13" rx="2.5"/><path d="M8.5 21h7M12 16.5V21"/>',
@@ -301,14 +302,14 @@ button.link{border:0;background:none;padding:0;color:var(--link);text-decoration
 .inline-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}
 .merge-row{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}.merge-row legend{font-weight:500;padding:0 6px}
 .answers-inline{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}.answers-inline label{display:flex;align-items:center;gap:6px;font-weight:400}
-.merge-texts{display:grid;grid-template-columns:1fr 1fr;gap:16px}.merge-texts>div{background:var(--soft);border-radius:8px;padding:6px 12px;font-size:14px}
+.merge-texts{display:grid;grid-template-columns:1fr 1fr;gap:16px}.merge-texts>div{background:var(--surface2);border-radius:8px;padding:6px 12px;font-size:14px}
 .swatch{display:inline-block;width:16px;height:16px;border-radius:4px;margin-right:3px;vertical-align:middle}
 .logo-mini{height:24px;max-width:110px;object-fit:contain;vertical-align:middle;background:#fff;border:1px solid var(--line);border-radius:4px;padding:2px 6px}
 ul.history{list-style:none;padding:0;margin:0}ul.history li{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 button.link.danger{color:#b42318}
 @media(max-width:700px){.merge-texts{grid-template-columns:1fr}}
 .import-guide{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}.import-guide .button{cursor:pointer}
-.preview-note{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:4px 16px;margin:10px 0 16px;font-size:14px}
+.preview-note{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:4px 16px;margin:10px 0 16px;font-size:14px}
 .style-preview{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 20px 12px;max-height:560px;overflow:auto}
 form.network label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;line-height:1.4}form.network input{margin-top:3px;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

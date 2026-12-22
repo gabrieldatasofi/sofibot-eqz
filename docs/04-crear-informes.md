@@ -305,9 +305,12 @@ plantillas se puede:
 
 La **«Plantilla de Datasofi»** viene con Sofibot y es **fija**: no se puede editar ni borrar, y
 su guía y su estilo son siempre los de la versión de Sofibot instalada. Sirve de ejemplo
-completo: para cambiarla, se **duplica** y se cambia la copia. Con **Ocultar a la empresa** deja
-de verla quien no gestiona plantillas (no se puede elegir); para ocultarla hay que poner antes
-otra en uso. **Mostrar a la empresa** la vuelve a enseñar.
+completo: para cambiarla, se **duplica** y se cambia la copia.
+
+Cualquier plantilla, también la de Datasofi, se puede **ocultar a la empresa**: deja de verla
+quien no gestiona plantillas y no se puede elegir. Los gestores la siguen viendo, agrupada en la
+carpeta **Plantillas ocultas** al final de la lista; **Mostrar a la empresa** la devuelve. La
+plantilla en uso no se puede ocultar: antes hay que poner otra en uso.
 
 La primera vez que se abre la página, la de Datasofi queda en uso. Si una instalación anterior
 había creado una «Plantilla de Datasofi» editable, pasa a llamarse «Copia de la plantilla de

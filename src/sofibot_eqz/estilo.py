@@ -138,7 +138,7 @@ def templates_page(request: Request, mensaje: str = ""):
         return refused(request, HTTPException(500, "No se puede escribir en la carpeta reports/ del servidor."))
     token = escape(csrf_token(request))
     templates = plantillas.all_templates()
-    faces, cards = "", ""
+    faces, cards, hidden_cards = "", "", ""
     for template in templates:
         template_id, brand = template["id"], brand_of(template["id"])
         faces += font_face(template_id, brand)
@@ -146,7 +146,7 @@ def templates_page(request: Request, mensaje: str = ""):
         fixed = template["fija"]
         use = ("" if template["en_uso"] or template["oculta"] else
                f'<form method="post" action="/informes/estilo/{template_id}/usar">{hidden}<button class="primary">Usar en los informes</button></form>')
-        hide = ("" if not fixed or template["en_uso"] else
+        hide = ("" if template["en_uso"] else
                 f'<form method="post" action="/informes/estilo/{template_id}/ocultar">{hidden}'
                 f'<input type="hidden" name="oculta" value="{"" if template["oculta"] else "1"}">'
                 f'<button>{"Mostrar a la empresa" if template["oculta"] else "Ocultar a la empresa"}</button></form>')
@@ -155,9 +155,7 @@ def templates_page(request: Request, mensaje: str = ""):
                   f'plantilla «{escape(template["nombre"], quote=True)}» y su historial?&quot;)">{hidden}<button class="link danger">Borrar</button></form>')
         changed = ("Viene con Sofibot y no se puede cambiar: duplícala para tener una tuya." if fixed else
                    f"Cambiada el {when(template['cambiada'])}" + (f" por {escape(template['por'])}" if template["por"] else ""))
-        if template["oculta"]:
-            changed += " Oculta: solo la ven quienes gestionan las plantillas."
-        cards += f"""<article class="template-card{' in-use' if template['en_uso'] else ''}">
+        card = f"""<article class="template-card{' in-use' if template['en_uso'] else ''}">
 {sample(template_id, brand, template["nombre"])}
 <div class="template-body"><h3>{escape(template["nombre"])}{' <span class="tag good">En uso</span>' if template["en_uso"] else ""}{' <span class="tag">Se puede elegir</span>' if not template["en_uso"] and not template["oculta"] and plantillas.choosable(template_id) else ""}{' <span class="tag">Fija</span>' if fixed else ""}{' <span class="tag total">Oculta</span>' if template["oculta"] else ""}</h3>
 <p class="meta">{changed}</p>
@@ -168,6 +166,10 @@ def templates_page(request: Request, mensaje: str = ""):
 {use}{hide}{delete}</div>
 {ui.fold("Ver su guía", f'<div class="doc">{render_markdown(escape(plantillas.guide(template_id), quote=False))}</div>', name="book") if fixed else ""}
 </div></article>"""
+        if template["oculta"]:
+            hidden_cards += card
+        else:
+            cards += card
     options = '<option value="">La plantilla de Datasofi</option>' + "".join(
         f'<option value="{t["id"]}">Una copia de «{escape(t["nombre"])}»</option>' for t in templates)
     merge = ('<a class="button" href="/informes/estilo/mezclar">Mezclar dos plantillas</a>' if len(templates) > 1 else "")
@@ -179,6 +181,8 @@ qué», para que cada persona elija la suya. Los informes ya publicados cambian 
 {ui.outcome(mensaje)}
 {f'<div class="actions">{merge}</div>' if merge else ""}
 <section class="template-grid">{cards}</section>
+{ui.fold(f"Plantillas ocultas ({hidden_cards.count('<article')})", '<p class="meta">Solo las ven quienes gestionan las plantillas: el resto de la empresa no las ve ni las puede elegir. Con «Mostrar a la empresa» vuelven a la lista.</p>'
+         f'<section class="template-grid">{hidden_cards}</section>', name="folder", id="ocultas") if hidden_cards else ""}
 <section class="panel" id="nueva"><h2>Crear una plantilla nueva</h2>
 <form method="post" action="/informes/estilo/nueva" class="inline-form"><input type="hidden" name="csrf" value="{token}">
 <label>Nombre<input type="text" name="nombre" maxlength="{plantillas.NAME_MAX}" required placeholder="Por ejemplo, Informes 2027"></label>
@@ -225,9 +229,10 @@ async def hide_template(template_id: str, request: Request):
         await run_in_threadpool(plantillas.set_hidden, template_id, value)
     except plantillas.TemplateError as exc:
         return go("/informes/estilo/plantillas", f"No se ha cambiado. {exc}")
-    record(who.email, "Plantilla de Datasofi " + ("oculta" if value else "visible"), template_id)
-    return go("/informes/estilo/plantillas", "La plantilla de Datasofi ya no la ve el resto de la empresa." if value
-              else "La plantilla de Datasofi vuelve a estar visible.")
+    name = plantillas.info(template_id)["nombre"]
+    record(who.email, "Plantilla de estilo " + ("oculta" if value else "visible"), name)
+    return go("/informes/estilo/plantillas", f"«{name}» ya no la ve el resto de la empresa: está en «Plantillas ocultas»." if value
+              else f"«{name}» vuelve a estar visible para la empresa.")
 
 
 @router.post("/{template_id}/usar")

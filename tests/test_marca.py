@@ -139,6 +139,8 @@ def test_datasofi_template_cannot_change_and_can_be_hidden(folders):
         plantillas.use(plantillas.DATASOFI)  # hidden: show it first
     plantillas.set_hidden(plantillas.DATASOFI, False)
     plantillas.use(plantillas.DATASOFI)
+    plantillas.set_hidden(copy, True)  # any template, not only Datasofi's
+    assert plantillas.hidden(copy) and copy not in {t["id"] for t in plantillas.choices_for("ana@empresa.test", ("Sofibot.Autor",))}
 
 
 def test_the_editable_copy_earlier_versions_made_is_renamed(folders):

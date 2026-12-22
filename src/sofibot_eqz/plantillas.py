@@ -112,10 +112,8 @@ def hidden(template_id: str) -> bool:
 
 
 def set_hidden(template_id: str, value: bool) -> None:
-    """Hide (or show again) Datasofi's template from the people who do not manage templates."""
+    """Hide (or show again) a template from the people who do not manage templates."""
     with _lock:
-        if not fixed(template_id):
-            raise TemplateError("Solo se puede ocultar la plantilla de Datasofi")
         if value and template_id == active_id():
             raise TemplateError("Es la plantilla en uso: pon otra en uso antes de ocultarla")
         path = folder(template_id) / "plantilla.json"
