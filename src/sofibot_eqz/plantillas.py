@@ -620,3 +620,26 @@ def answer(request_id: str, who: str, text: str) -> None:
 
 def open_requests() -> int:
     return sum(1 for r in requests() if r.get("estado") == "abierta")
+
+
+# --- What the reviewers may change in the configuration bar of Revisión (barra_revision.py) -----------
+
+BAR_OPTIONS = {
+    "tipo": "Tipo de gráfica (barras o líneas)",
+    "ver": "Ocultar o mostrar gráficas, tablas e indicadores",
+    "tamano": "Alto y ancho completo de las gráficas",
+    "etiquetas": "Ancho de las etiquetas de las gráficas",
+    "filtros": "Valores de los filtros al abrir el informe",
+}
+
+
+def bar_options() -> dict[str, bool]:
+    """Every option, allowed unless an administrator turned it off."""
+    saved = _json("barra.json", {})
+    saved = saved if isinstance(saved, dict) else {}
+    return {key: saved.get(key) is not False for key in BAR_OPTIONS}
+
+
+def set_bar_options(allowed: set[str]) -> None:
+    with _lock:
+        _write(root() / "barra.json", json.dumps({key: key in allowed for key in BAR_OPTIONS}, ensure_ascii=False, indent=2))

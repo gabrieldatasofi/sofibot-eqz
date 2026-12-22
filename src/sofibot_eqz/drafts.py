@@ -430,8 +430,10 @@ def save_view(slug: str, data, actor: str = "", tables: set[str] | None = None) 
     with _lock:
         if _read_status(path).get("status") != "submitted":
             raise DraftError("Solo se configura la vista de un borrador enviado a revisión", 409)
-        try:
-            saved = vista.save(path, data)
+        from . import plantillas
+
+        try:  # what an administrator does not let reviewers change keeps its saved value
+            saved = vista.save(path, vista.restrict(data, vista.read(path), plantillas.bar_options()))
         except ValueError as exc:
             raise DraftError(str(exc)) from exc
         record(actor, "configurar vista", slug)

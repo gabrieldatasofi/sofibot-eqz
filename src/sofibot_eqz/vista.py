@@ -100,3 +100,34 @@ def from_environment() -> dict:
         return clean(json.loads(os.environ.get("SOFIBOT_VISTA") or "{}"))
     except ValueError:
         return {}
+
+
+# Which chart settings each option of the bar covers (plantillas.BAR_OPTIONS)
+CHART_FIELDS = {"tipo": ("tipo",), "ver": ("oculta",), "tamano": ("alto", "ancho"), "etiquetas": ("etiquetas",)}
+
+
+def restrict(new: dict, old: dict, allowed: dict[str, bool]) -> dict:
+    """The new configuration, keeping the old values of what the reviewers may not change."""
+    new, old = clean(new), clean(old)
+    charts = {}
+    for key in set(new.get("graficas", {})) | set(old.get("graficas", {})):
+        item = dict(new.get("graficas", {}).get(key, {}))
+        before = old.get("graficas", {}).get(key, {})
+        for option, fields in CHART_FIELDS.items():
+            if not allowed.get(option, True):
+                for field in fields:
+                    item.pop(field, None)
+                    if field in before:
+                        item[field] = before[field]
+        if item:
+            charts[key] = item
+    result = {key: value for key, value in new.items() if key != "graficas"}
+    if charts:
+        result["graficas"] = charts
+    for option, keys in (("ver", ("tablas", "indicadores")), ("filtros", ("filtros",))):
+        if not allowed.get(option, True):
+            for key in keys:
+                result.pop(key, None)
+                if key in old:
+                    result[key] = old[key]
+    return clean(result)

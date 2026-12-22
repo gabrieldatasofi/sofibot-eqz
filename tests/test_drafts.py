@@ -398,3 +398,18 @@ def test_the_reviewer_configures_the_view_and_publishing_keeps_it(review, contra
     assert "sofibot-barra" not in published  # no bar in the published report
     assert '"tipo": "bar"' in published or '"tipo":"bar"' in published
     assert drafts.approved("ventas")
+
+
+def test_an_administrator_decides_what_the_bar_may_change(contract):
+    from sofibot_eqz import plantillas, vista
+
+    assert all(plantillas.bar_options().values())  # everything, until an administrator says otherwise
+    plantillas.set_bar_options({"tipo", "etiquetas"})
+    allowed = plantillas.bar_options()
+    assert allowed["tipo"] and not allowed["ver"] and not allowed["filtros"]
+    old = {"graficas": {"chart-0": {"oculta": True, "alto": 500}}, "filtros": {"0": ["2"]}}
+    new = {"graficas": {"chart-0": {"tipo": "line", "alto": 900}, "chart-1": {"oculta": True}},
+           "tablas": {"table-2": {"oculta": True}}, "filtros": {"0": ["5"]}}
+    kept = vista.restrict(new, old, allowed)
+    assert kept["graficas"]["chart-0"] == {"tipo": "line", "oculta": True, "alto": 500}
+    assert "chart-1" not in kept.get("graficas", {}) and "tablas" not in kept and kept["filtros"] == {"0": ["2"]}

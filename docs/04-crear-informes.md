@@ -368,6 +368,12 @@ gráfica. Para cambiar la vista de un informe publicado hay que volver a pasar p
 Las vistas previas generadas antes de esta versión no tienen la barra: pulsa **Regenerar vista
 previa**.
 
+Un administrador decide qué opciones de la barra pueden tocar los revisores, en **Informes →
+Estilo de los informes → Quién puede qué → Barra de configuración de Revisión**: tipo de gráfica,
+ocultar o mostrar, alto y ancho completo, ancho de las etiquetas y filtros al abrir. Por defecto
+están todas permitidas. Lo que no esté permitido no sale en la barra y, si ya estaba guardado,
+se queda como estaba.
+
 ### Cómo se ha hecho el informe
 
 Al final de cada informe generado por Sofibot hay un apartado **«Cómo se ha hecho este

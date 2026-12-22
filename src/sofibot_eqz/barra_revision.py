@@ -31,6 +31,7 @@ body.sofibot-con-barra{margin-right:320px}
 
 JS = r"""drawn.then(()=>{  // after the charts are drawn (html.py), so their types are known
 const setup=JSON.parse(document.getElementById('sofibot-barra-datos').textContent);
+const may=option=>(setup.permitido||{})[option]!==false;  // what an administrator lets reviewers change
 const v=view();  // the view the page applies (html.py), replaced by the saved one
 Object.keys(v).forEach(k=>delete v[k]);Object.assign(v,JSON.parse(JSON.stringify(setup.vista||{})));
 const bar=document.createElement('aside');bar.id='sofibot-barra';bar.setAttribute('aria-label','Configuración del informe');
@@ -57,24 +58,29 @@ charts.forEach(node=>{const c=chart(node.id);const current=(node.data?.[0]?.type
   const step=(key,delta,low,high,start)=>()=>{const base=c[key]||start();c[key]=Math.max(low,Math.min(high,base+delta));redraw();};
   const height=()=>Math.round(node.getBoundingClientRect().height)||380;
   const labels=()=>Number(node.dataset.labelWidth)||Math.max(6,...((node.data?.[0]?.orientation==='h'?node.data[0].y:node.data?.[0]?.x)||[]).map(x=>String(x).length));
-  body.append(el('div',{className:'item'},el('b',{},titleOf(node)),
-    el('label',{},'Tipo ',type),el('label',{},shown,'Se ve'),el('label',{},wide,'Ancho completo'),
+  const parts=[];
+  if(may('tipo'))parts.push(el('label',{},'Tipo ',type));
+  if(may('ver'))parts.push(el('label',{},shown,'Se ve'));
+  if(may('tamano'))parts.push(el('label',{},wide,'Ancho completo'),
     el('div',{className:'row'},'Alto ',el('button',{type:'button',title:'Más baja',on:{click:step('alto',-80,200,1600,height)}},'−'),
-      el('button',{type:'button',title:'Más alta',on:{click:step('alto',80,200,1600,height)}},'+')),
-    el('div',{className:'row'},'Etiquetas ',el('button',{type:'button',title:'Más estrechas',on:{click:step('etiquetas',-6,6,200,labels)}},'⇤'),
-      el('button',{type:'button',title:'Más anchas',on:{click:step('etiquetas',6,6,200,labels)}},'⇥'))));
+      el('button',{type:'button',title:'Más alta',on:{click:step('alto',80,200,1600,height)}},'+')));
+  if(may('etiquetas'))parts.push(el('div',{className:'row'},'Etiquetas ',el('button',{type:'button',title:'Más estrechas',on:{click:step('etiquetas',-6,6,200,labels)}},'⇤'),
+      el('button',{type:'button',title:'Más anchas',on:{click:step('etiquetas',6,6,200,labels)}},'⇥')));
+  if(parts.length)body.append(el('div',{className:'item'},el('b',{},titleOf(node)),...parts));
 });
+if(charts.length&&!['tipo','ver','tamano','etiquetas'].some(may))body.lastChild?.remove();
 // Tables and indicators
-const tables=[...document.querySelectorAll('.table-panel[id]')];
+const tables=may('ver')?[...document.querySelectorAll('.table-panel[id]')]:[];
 if(tables.length)body.append(el('h3',{},'Tablas'));
 tables.forEach(node=>{v.tablas=v.tablas||{};const t=v.tablas[node.id]=v.tablas[node.id]||{};
   body.append(el('div',{className:'item'},el('label',{},el('input',{type:'checkbox',checked:!t.oculta,on:{change:e=>{t.oculta=!e.target.checked;redraw();}}}),
     (node.querySelector('h2')?.textContent||node.id).trim())));});
-if(document.querySelector('.kpis')){v.indicadores=v.indicadores||{};
+if(may('ver')&&document.querySelector('.kpis')){v.indicadores=v.indicadores||{};
   body.append(el('h3',{},'Indicadores'),el('div',{className:'item'},el('label',{},
     el('input',{type:'checkbox',checked:!v.indicadores.oculta,on:{change:e=>{v.indicadores.oculta=!e.target.checked;redraw();}}}),'Se ven los indicadores')));}
 // Filters: their starting values
 const filters={};document.querySelectorAll('[data-filter]').forEach(s=>(filters[s.dataset.filter]=filters[s.dataset.filter]||[]).push(s));
+if(!may('filtros'))Object.keys(filters).forEach(k=>delete filters[k]);
 if(Object.keys(filters).length)body.append(el('h3',{},'Filtros al abrir'),el('p',{className:'said'},'Elige los valores en los filtros del informe y guarda: será como se abra.'));
 Object.entries(filters).forEach(([n,selects])=>selects.forEach(s=>s.addEventListener('change',()=>{
   v.filtros=v.filtros||{};v.filtros[n]=selects.map(x=>x.value);said.textContent='Cambios sin guardar.';})));
@@ -96,13 +102,16 @@ open.addEventListener('click',()=>{delete bar.dataset.closed;open.hidden=true;do
 bar.append(el('header',{},el('b',{},'Configurar el informe'),
   el('p',{},'Solo en Revisión. Lo que guardes se aplica al publicar; el informe publicado no tiene esta barra.')),
   body,el('footer',{},said,save,reset,close));
+if(!body.children.length)body.append(el('p',{className:'said'},'Un administrador no permite cambiar nada de la vista (Informes → Estilo → Quién puede qué).'));
 applyView();
 });"""
 
 
-def inject(page: str, saved: dict, save_url: str, csrf: str) -> str:
-    """The preview page with the bar, for a reviewer. Only the portal's copy changes, never the file."""
-    data = json.dumps({"vista": saved, "guardar": save_url, "csrf": csrf}, ensure_ascii=False).replace("</", "<\\/")
+def inject(page: str, saved: dict, save_url: str, csrf: str, allowed: dict[str, bool] | None = None) -> str:
+    """The preview page with the bar, for a reviewer. Only the portal's copy changes, never the file.
+    allowed: the options an administrator lets reviewers change (plantillas.bar_options)."""
+    data = json.dumps({"vista": saved, "guardar": save_url, "csrf": csrf, "permitido": allowed or {}},
+                      ensure_ascii=False).replace("</", "<\\/")
     addition = (f'<style>{CSS}</style><script type="application/json" id="sofibot-barra-datos">{data}</script>'
                 f'<script>{JS}</script>')
     position = page.rfind("</body>")

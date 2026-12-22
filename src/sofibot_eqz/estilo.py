@@ -511,6 +511,9 @@ def levels_page(request: Request, mensaje: str = ""):
         f'<label class="check"><input type="checkbox" name="elegible" value="{t["id"]}"'
         f'{" checked disabled" if t["en_uso"] else (" checked" if plantillas.choosable(t["id"]) else "")}> {escape(t["nombre"])}'
         f'{" (la de la empresa: siempre)" if t["en_uso"] else ""}</label>' for t in templates)
+    options = plantillas.bar_options()
+    bar = "".join(f'<label class="check"><input type="checkbox" name="barra" value="{key}"{" checked" if options[key] else ""}> '
+                  f'{escape(text)}</label>' for key, text in plantillas.BAR_OPTIONS.items())
     body = f"""{ui.head("Quién puede qué con el estilo", "Cuánta libertad tiene cada persona que escribe informes.", "report")}
 {ui.outcome(mensaje)}
 <form method="post" action="/informes/estilo/libertad" class="style-form"><input type="hidden" name="csrf" value="{token}">
@@ -525,6 +528,10 @@ a los gestores.</li>
 <section class="panel"><h2>Cada persona</h2><p class="meta">Las que tienen el permiso «Crear informes» o gestionan las plantillas.</p>
 {f'<div class="scroll"><table><tr><th>Persona</th><th>Nivel</th></tr>{rows}</table></div>' if rows else '<p class="meta">Todavía no hay nadie con ese permiso.</p>'}</section>
 <section class="panel"><h2>Plantillas que se pueden elegir</h2><p class="meta">Para los niveles 2 y 3.</p><div class="checks">{allowed}</div></section>
+<section class="panel" id="barra"><h2>Barra de configuración de Revisión</h2>
+<p class="meta">Qué pueden cambiar los revisores en la barra «Configurar el informe» de la vista previa. Lo que no
+marques no les sale y, si estaba guardado, se queda como estaba. Los informes publicados no tienen barra.</p>
+<div class="checks">{bar}</div></section>
 <div class="actions"><button class="primary">Guardar</button></div></form>"""
     return style_page(request, "Quién puede qué con el estilo", body, "libertad")
 
@@ -544,6 +551,7 @@ async def save_levels(request: Request):
     chosen = set(fields.get("elegible") or [])
     try:
         await run_in_threadpool(plantillas.set_levels, default, people)
+        await run_in_threadpool(plantillas.set_bar_options, set(fields.get("barra") or []))
         for template in plantillas.all_templates():
             if not template["en_uso"]:
                 await run_in_threadpool(plantillas.set_choosable, template["id"], template["id"] in chosen)

@@ -696,9 +696,11 @@ def test_levels_decide_what_each_author_may_do_with_the_style(local_portal):
                               follow_redirects=False).headers["location"].split("/informes/estilo/")[1].split("?")[0]
     hidden = plantillas.create("Solo gestores", "test")
     levels = local_portal.get("/informes/estilo/libertad").text
-    assert "ana.autora" in levels and "4. Gestiona las plantillas" in levels
+    assert "ana.autora" in levels and "4. Gestiona las plantillas" in levels and "Barra de configuración de Revisión" in levels
     saved = local_portal.post("/informes/estilo/libertad", follow_redirects=False,
-                              data={"csrf": csrf(levels), "por_defecto": "1", "p:ana.autora": "2", "elegible": [other]})
+                              data={"csrf": csrf(levels), "por_defecto": "1", "p:ana.autora": "2", "elegible": [other],
+                                    "barra": ["tipo", "filtros"]})
+    assert plantillas.bar_options() == {"tipo": True, "ver": False, "tamano": False, "etiquetas": False, "filtros": True}
     assert saved.status_code == 303 and plantillas.choosable(other) and not plantillas.choosable(hidden)
     assert plantillas.level("ana.autora") == 2 and plantillas.level("otra.persona") == 1 and plantillas.level("gema.gestora") == 4
     local_portal.get("/auth/logout")

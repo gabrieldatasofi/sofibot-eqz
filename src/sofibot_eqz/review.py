@@ -227,8 +227,11 @@ def preview_file(slug: str, file_path: str, request: Request):
         raise HTTPException(404, "Not found")
     if target == folder / "index.html" and drafts.draft_status(slug, tables)["status"] == "submitted":
         # The reviewer's configuration bar (barra_revision.py): only in this copy of the page
+        from . import plantillas
+
         page = barra_revision.inject(target.read_text(encoding="utf-8"), drafts.read_view(slug, tables),
-                                     f"/revision/{quote(slug, safe='')}/vista", csrf_token(request))
+                                     f"/revision/{quote(slug, safe='')}/vista", csrf_token(request),
+                                     plantillas.bar_options())
         return HTMLResponse(page, headers={"Cache-Control": "private, no-store"})
     return FileResponse(target, headers={"Cache-Control": "private, no-store"})
 
