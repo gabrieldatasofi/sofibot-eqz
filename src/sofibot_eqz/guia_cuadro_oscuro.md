@@ -19,31 +19,17 @@
 
 ## Distribución de la página
 
-Pon los bloques en este orden y omite los que no tengan datos:
+La distribución (cuántos indicadores y qué tarjetas, de qué tipo, tamaño y en qué orden) está
+en los ajustes de la plantilla. Además:
 
-1. **Filtros**, si el informe es interactivo: el periodo y una o dos dimensiones.
-2. **Indicadores**: exactamente 4 si hay datos para ellos (si no, 3), cada uno con su cambio
-   frente al periodo anterior (`change=`). En los gastos y las devoluciones, `higher_is_better=False`.
-3. **Fila principal**: la evolución en el tiempo, a dos tercios (`width="two_thirds"`), y al
-   lado, en un tercio, la tarjeta de resumen o el medidor. Si hay una medida y su
-   acumulado, o ventas y margen, usa la gráfica combinada (`Chart.combo`).
-4. **Tarjetas de un tercio** (`width="third"`), de tres en tres, cada una con una
-   visualización distinta; el ranking, alto (`tall=True`) al lado de dos tarjetas de un tercio
-   (por ejemplo, dos donuts). Cada fila llena: tres tercios, o dos tercios y un tercio:
-   - ranking de la dimensión principal: barras horizontales con el valor escrito
-     (`show_values=True`), como mucho 10;
-   - reparto de un total en pocas partes (hasta 6): donut (`Chart.donut`); con más partes,
-     treemap (`Chart.treemap`);
-   - comparación con el año anterior: barras de dos series (`Chart.bars`);
-   - un ratio frente a su objetivo, solo si el objetivo está en las tablas Gold: medidor
-     (`Chart.gauge`);
-   - cifras sueltas de un periodo (este trimestre, el anterior, crecimiento): tarjeta de
-     resumen (`add_summary`).
-5. **Tabla de detalle**, al final, a todo el ancho y con buscador.
-6. **Nota final** con el periodo, las tablas de origen y cómo se calculan los ratios.
-
-Si las tablas no tienen datos para una tarjeta, no la pongas ni la rellenes con otra cosa:
-dile al usuario qué dato falta, y ensancha otra tarjeta de la fila para que no quede hueco.
+1. **Filtros** arriba, si el informe es interactivo: el periodo y una o dos dimensiones.
+2. **Indicadores**, cada uno con su cambio frente al periodo anterior (`change=`). En los
+   gastos y las devoluciones, `higher_is_better=False`.
+3. Si hay una medida y su acumulado, o ventas y margen, la gráfica combinada (`Chart.combo`).
+4. En el ranking, el valor escrito (`show_values=True`) y como mucho 10. Para un reparto de
+   más de 6 partes, treemap (`Chart.treemap`) en lugar de donut. El medidor, solo si el
+   objetivo está en las tablas Gold.
+5. **Nota final** con el periodo, las tablas de origen y cómo se calculan los ratios.
 
 ## Colores
 

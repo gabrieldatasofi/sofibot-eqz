@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 
+from . import arrastrar
+
 CSS = """
 #sofibot-barra{position:fixed;top:0;right:0;bottom:0;width:320px;z-index:1000;background:#fff;border-left:1px solid #dfe5ee;
   box-shadow:-8px 0 24px rgba(28,39,72,.12);font:14px/1.45 Roboto,Arial,sans-serif;color:#26314d;display:flex;flex-direction:column}
@@ -64,6 +66,8 @@ function build(){
   cardsBox.replaceChildren();
   const cards=ordered();
   if(cards.length)cardsBox.append(el('h3',{},'Tarjetas, en su orden'));
+  if(cards.length&&(may('orden')||may('tamano')))cardsBox.append(el('p',{className:'said'},'También en la página: '+
+    [may('orden')?'arrastra ⠿ para mover una tarjeta':'',may('tamano')?'arrastra sus bordes para cambiar su tamaño':''].filter(Boolean).join(' y ')+'.'));
   cards.forEach((card,position)=>{
     const node=card.querySelector('.chart');const parts=[];
     const arrows=may('orden')?el('span',{className:'row'},
@@ -100,6 +104,12 @@ function build(){
 }
 applyView();  // the saved view first, so the controls show it
 build();
+// The cards on the page itself: drag to move them, their edges to change their size (arrastrar.py)
+sofibotDrag({canMove:may('orden'),canSize:may('tamano'),rows:card=>!!card.querySelector('.chart'),
+  onOrder:ids=>{v.orden=ids;redraw();build();},
+  onWidth:(card,width)=>{const id=idOf(card);if(card.querySelector('.chart'))chart(id).ancho=width;
+    else{v.tablas=v.tablas||{};(v.tablas[id]=v.tablas[id]||{}).ancho=width;}redraw();build();},
+  onRows:(card,rows)=>{const c=chart(idOf(card));c.filas=rows;delete c.alto;redraw();build();}});
 if(may('ver')&&document.querySelector('.kpis')){v.indicadores=v.indicadores||{};
   body.append(el('h3',{},'Indicadores'),el('div',{className:'item'},el('label',{},
     el('input',{type:'checkbox',checked:!v.indicadores.oculta,on:{change:e=>{v.indicadores.oculta=!e.target.checked;redraw();}}}),'Se ven los indicadores')));}
@@ -137,8 +147,8 @@ def inject(page: str, saved: dict, save_url: str, csrf: str, allowed: dict[str, 
     allowed: the options an administrator lets reviewers change (plantillas.bar_options)."""
     data = json.dumps({"vista": saved, "guardar": save_url, "csrf": csrf, "permitido": allowed or {}},
                       ensure_ascii=False).replace("</", "<\\/")
-    addition = (f'<style>{CSS}</style><script type="application/json" id="sofibot-barra-datos">{data}</script>'
-                f'<script>{JS}</script>')
+    addition = (f'<style>{CSS}{arrastrar.CSS}</style><script type="application/json" id="sofibot-barra-datos">{data}</script>'
+                f'<script>{arrastrar.JS}{JS}</script>')
     position = page.rfind("</body>")
     if position < 0 or 'id="sofibot-vista"' not in page:
         return page  # not a page made by html.Report (or an older one): no bar

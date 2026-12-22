@@ -8,15 +8,18 @@ from __future__ import annotations
 import base64
 from datetime import datetime
 from html import escape
+import json
 import logging
 import re
+import secrets
+import time
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from . import marca, plantillas, ui
+from . import ajustes, disenador, marca, plantillas, ui
 from . import auth, drafts, identity
 from .admin import csrf_token, posted, record, render_markdown
 
@@ -647,132 +650,26 @@ async def merge_templates(request: Request):
 
 # --- The editor -----------------------------------------------------------------------------------
 
-EDITOR_SCRIPT = """<script>(()=>{
-const form=document.getElementById('marca');if(!form)return;
-const file=form.querySelector('#fichero-logo'),hidden=form.querySelector('input[name=logo]'),sample=document.getElementById('muestra');
-const fontFile=form.querySelector('#fichero-letra'),fontHidden=form.querySelector('input[name=fichero_letra]'),font=form.querySelector('select[name=letra]');
-const paint=()=>{form.querySelectorAll('input[type=color]').forEach((input,i)=>sample.style.setProperty('--c'+(i+1),input.value));};
-const type=()=>{sample.style.fontFamily=font.selectedOptions[0].dataset.stack;form.querySelector('.own-font').hidden=font.value!=='propia';};
-form.querySelectorAll('input[type=color]').forEach(input=>input.addEventListener('input',paint));
-font.addEventListener('change',type);type();
-const importer=document.getElementById('importar-guia'),guide=document.getElementById('guia'),said=document.getElementById('importada');
-importer.addEventListener('change',()=>{const chosen=importer.files[0];if(!chosen)return;
-  if(chosen.size>200000){said.textContent='El fichero es demasiado grande para una guía de estilo.';return;}
-  chosen.text().then(text=>{if(text.length>guide.maxLength){said.textContent='La guía puede tener como mucho '+guide.maxLength+' caracteres; este fichero tiene '+text.length+'.';return;}
-    guide.value=text.replace(/\\r\\n/g,'\\n');said.textContent='Importado «'+chosen.name+'». Revísalo y pulsa «Guardar» (o «Guardar como plantilla nueva»).';
-    guide.focus();}).catch(()=>{said.textContent='No se ha podido leer el fichero.';});
-  importer.value='';});
-document.getElementById('cargar-ejemplo').addEventListener('click',()=>{
-  if(guide.value.trim()&&!confirm('¿Sustituir el texto del cuadro por la guía de ejemplo de Datasofi? No se guarda hasta que pulses «Guardar».'))return;
-  guide.value=document.getElementById('guia-ejemplo').value;said.textContent='Cargada la guía de ejemplo de Datasofi. Cámbiala a tu gusto y pulsa «Guardar».';guide.focus();});
-file.addEventListener('change',()=>{const chosen=file.files[0];if(!chosen)return;const reader=new FileReader();
-  reader.onload=()=>{hidden.value=reader.result;sample.querySelectorAll('img.logo').forEach(img=>{img.src=reader.result;img.hidden=false;});};
-  reader.readAsDataURL(chosen);});
-fontFile.addEventListener('change',()=>{const chosen=fontFile.files[0];if(!chosen)return;const reader=new FileReader();
-  reader.onload=()=>{fontHidden.value=reader.result;new FontFace(font.querySelector('option[value=propia]').dataset.face,'url('+reader.result+')').load()
-    .then(face=>{document.fonts.add(face);type();}).catch(()=>{});};
-  reader.readAsDataURL(chosen);});
-})();</script>"""
+def settings_of(template_id: str) -> dict:
+    with marca.using(plantillas.folder(template_id)):
+        return ajustes.current()
 
 
 def editor(request: Request, template_id: str, message: str = "", typed: dict | None = None, status: int = 200) -> HTMLResponse:
-    template, brand = plantillas.info(template_id), brand_of(template_id)
+    """The template editor (disenador.py): settings, cards and Markdown, with the live preview."""
+    template, brand, settings = plantillas.info(template_id), brand_of(template_id), settings_of(template_id)
     typed = typed or {}
-    get = lambda name, default: typed.get(name, default)  # noqa: E731
-    token = escape(csrf_token(request))
-    guide_text = get("guia", plantillas.guide(template_id))
-    colours = "".join(f'<label class="colour"><input type="color" name="color{i + 1}" value="{escape(get(f"color{i + 1}", c).lower())}"> {escape(n)}</label>'
-                      for i, (c, n) in enumerate(zip(brand["colores"], COLOUR_NAMES)))
-    page_names = {"pagina": "Fondo de la página", "tarjeta": "Fondo de las tarjetas", "texto": "Texto"}
-    page_colours = "".join(f'<label class="colour"><input type="color" name="{key}" value="{escape(get(key, brand["pagina"][key]).lower())}"> '
-                           f'{escape(name)}</label>' for key, name in page_names.items())
-    place = get("lugar", brand["lugar"])
-    places = "".join(f'<label><input type="radio" name="lugar" value="{key}"{" checked" if key == place else ""}> {escape(text)}</label>'
-                     for key, text in marca.PLACES.items())
-    chosen_font = get("letra", brand["letra"])
-    own_stack = f"'Empresa-{template_id}',Arial,sans-serif"
-    fonts = "".join(f'<option value="{key}" data-stack="{escape(own_stack if key == "propia" else font_stack, quote=True)}"'
-                    f'{f" data-face={chr(34)}Empresa-{template_id}{chr(34)}" if key == "propia" else ""}'
-                    f'{" selected" if key == chosen_font else ""}>{escape(label)}</option>'
-                    for key, (label, font_stack, _) in marca.FONTS.items())
-    remove_logo = ('<label><input type="checkbox" name="quitar_logo" value="1"> Quitar el logo</label>'
-                   if brand["logo"] is not None else "")
-    use = ("" if template["en_uso"] else
-           f'<form method="post" action="/informes/estilo/{template_id}/usar"><input type="hidden" name="csrf" value="{token}">'
-           '<button>Usar en los informes</button></form>')
-    versions = ""
-    for version in plantillas.history(template_id):
-        versions += (f'<li><div><b>{escape(version["nombre"])}</b> <span class="meta">guardada el {when(version["fecha"])}'
-                     f'{" por " + escape(version["por"]) if version["por"] else ""}; cambiada el {when(version["hasta"])}</span>'
-                     f'{ui.fold("Ver su guía", render_markdown(escape(version["guia"], quote=False)), name="book")}</div>'
-                     f'<form method="post" action="/informes/estilo/{template_id}/recuperar"><input type="hidden" name="csrf" value="{token}">'
-                     f'<input type="hidden" name="version" value="{version["version"]}"><button>Recuperar</button></form></li>')
-    history = (f'<ul class="history">{versions}</ul>' if versions else
-               '<p class="meta">Todavía no hay versiones anteriores: aparecen aquí cada vez que guardas.</p>')
-    body = f"""<p class="meta"><a href="/informes/estilo/plantillas">Estilo de los informes</a></p>
-{ui.head(template["nombre"], ("<b>En uso</b> en todos los informes." if template["en_uso"] else "Guardada, sin usar.")
-         + f" Cambiada el {when(template['cambiada'])}" + (f" por {escape(template['por'])}." if template["por"] else "."), "report")}
-<style>{font_face(template_id, brand)}</style>
-<div class="actions"><button form="marca" name="accion" value="vista" formtarget="_blank">Guardar y ver la vista previa</button>{use}</div>
-<div class="preview-note"><p><b>Qué muestra la vista previa.</b> Un informe de ejemplo, siempre el mismo y con datos inventados,
-con el <b>logo, los colores y la letra</b> de esta plantilla. «Guardar y ver la vista previa» guarda primero lo que hayas
-cambiado y la abre en otra pestaña.</p>
-<p><b>Lo que dice la guía</b> (qué gráficas lleva, en qué orden, los textos, los números) no se ve aquí: solo lo aplica la IA
-cuando escribe un informe. Para verlo, pon esta plantilla en uso con «Usar en los informes» y pide a tu IA, desde Sofibot,
-un informe de prueba, por ejemplo: «Crea un borrador de informe de ventas siguiendo la guía de estilo». Revísalo en
-<a href="/revision">Revisión</a> con «Generar vista previa»: se genera con los datos de verdad pero no se publica hasta que pulses «Publicar».</p></div>
-<form method="post" action="/informes/estilo/{template_id}" id="marca" class="brand-form style-form">
-<input type="hidden" name="csrf" value="{token}"><input type="hidden" name="logo" value=""><input type="hidden" name="fichero_letra" value="">
-<label>Nombre de la plantilla<input type="text" name="plantilla" required maxlength="{plantillas.NAME_MAX}" value="{escape(get('plantilla', template['nombre']), quote=True)}"></label>
-<section class="panel" id="marca-empresa"><h2>Logo, colores y letra</h2>
-<p>Sofibot los pone solo en los informes, en la página y en el Excel: no hace falta pedírselo a la IA.</p>
-<div class="split"><div>
-<label>Nombre de la empresa<input type="text" name="empresa" maxlength="80" value="{escape(get('empresa', brand['nombre']), quote=True)}" placeholder="El nombre que se lee si el logo no carga"></label>
-<label>Logo (PNG o JPG, hasta {marca.LOGO_MAX_BYTES // 1000} KB; mejor con fondo transparente)<input type="file" id="fichero-logo" accept="image/png,image/jpeg"></label>
-{remove_logo}
-<fieldset><legend>Dónde va el logo</legend>{places}</fieldset>
-<label>Tipo de letra<select name="letra">{fonts}</select></label>
-<div class="own-font"><label>Fichero de la letra de la empresa (.woff2, .woff, .ttf u .otf, hasta {marca.FONT_MAX_BYTES // 1000} KB)
-<input type="file" id="fichero-letra" accept=".woff2,.woff,.ttf,.otf"></label>
-<p class="meta">{"Ya hay una guardada. " if brand["fichero_letra"] else ""}Va dentro de cada informe para que se vea igual en
-cualquier ordenador: usad una letra cuya licencia lo permita. En el Excel se usa Arial.</p></div>
-<fieldset><legend>Colores, en el orden en que se usan en las gráficas</legend>{colours}</fieldset>
-<fieldset><legend>La página</legend>{page_colours}<p class="meta">Con tarjetas oscuras el informe es oscuro: elige un texto
-claro. Si el texto no se lee sobre las tarjetas, no se guarda.</p></fieldset>
-</div><div>{sample(template_id, brand, id="muestra")}</div></div></section>
-<section class="panel" id="guia-estilo"><h2>Guía de estilo</h2>
-<div class="split"><div>
-<p>Son las <b>instrucciones para la IA</b>: todo lo que escribas en el cuadro lo lee, tal cual, cada vez que escribe un
-informe con esta plantilla. Escríbelas como se las darías a una persona: «Pon primero los indicadores», «Importes sin
-decimales». Lo que sea para vosotros (dudas, notas internas) no lo pongas aquí.</p>
-<ul class="meta"><li>En <b>Markdown</b>: <code>##</code> para cada apartado, <code>-</code> para las listas y <code>**negrita**</code>.
-Los apartados <code>##</code> son los que se pueden escoger al mezclar plantillas.</li>
-<li>El logo, los colores y la letra no se piden aquí: se eligen arriba y Sofibot los pone solo.</li>
-<li>Las reglas de Sofibot sobre los datos (meses completos, ratios con totales, sin datos inventados) se aplican
-siempre, diga lo que diga la guía. No pongas datos de la empresa: la lee la IA.</li>
-<li>La plantilla de Datasofi es un ejemplo completo: cambia, quita o añade apartados a vuestro gusto.</li></ul>
-<div class="import-guide"><label class="button" for="importar-guia">Importar un fichero Markdown…</label>
-<input type="file" id="importar-guia" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
-<button type="button" id="cargar-ejemplo">Cargar la guía de ejemplo de Datasofi</button>
-<textarea id="guia-ejemplo" hidden aria-hidden="true">{escape(plantillas.datasofi_guide())}</textarea>
-<span class="meta" id="importada" role="status">Sustituye el texto de abajo; no se guarda hasta que pulses «Guardar».</span></div>
-<label for="guia" class="sr">Guía de estilo en Markdown</label>
-<textarea id="guia" name="guia" rows="26" spellcheck="true" maxlength="{plantillas.GUIDE_MAX_CHARS}">{escape(guide_text)}</textarea>
-</div><div><h3>Así la lee la IA</h3><div class="doc style-preview">{render_markdown(escape(plantillas.guide(template_id), quote=False))}</div>
-{ui.fold("Qué se puede pedir y qué no", """<ul><li><b>Sí:</b> textos y nombres, qué indicadores, gráficas y tablas lleva la
-página y en qué orden, formato de los números, hojas del Excel.</li>
-<li><b>Logo, colores y letra:</b> se eligen arriba y Sofibot los pone solo.</li>
-<li><b>No:</b> el diseño de la cabecera: lo pone Sofibot. Si la guía lo pide, la IA avisa.</li>
-<li>Las reglas sobre los datos (meses completos, ratios con totales, sin datos inventados) se aplican siempre.</li></ul>""", name="info")}
-</div></div></section>
-{ui.outcome(message)}
-<div class="actions"><button class="primary" name="accion" value="guardar">Guardar</button>
-<button name="accion" value="nueva">Guardar como plantilla nueva</button>
-<button name="accion" value="vista" formtarget="_blank">Guardar y ver la vista previa</button></div></form>
-<section class="panel" id="historial"><h2>Historial</h2>
-<p class="meta">Cada vez que guardas, la versión anterior queda aquí. Recuperar una no borra nada: la actual pasa al historial.</p>
-{history}</section>{EDITOR_SCRIPT}"""
-    return style_page(request, template["nombre"], body, "plantillas", status)
+    if typed:  # a refused save: what the person had written, not what is saved
+        try:
+            settings = ajustes.from_form(lambda name: typed.get(name, ""), settings)
+        except ajustes.SettingsError:
+            pass
+    guide_text = typed.get("guia") or (ajustes.block(settings) + "\n" + plantillas.guide(template_id))
+    page = disenador.page(template_id=template_id, template=template, brand=brand, settings=settings, guide_text=guide_text,
+                          csrf=csrf_token(request), message=message, bad=status >= 400, versions=plantillas.history(template_id),
+                          example_guide=plantillas.datasofi_guide(), tab="markdown" if typed.get("guia") and status >= 400 else "ajustes",
+                          when=when)
+    return HTMLResponse(page, status, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/{template_id}", response_class=HTMLResponse)
@@ -811,36 +708,28 @@ async def save_template(template_id: str, request: Request):
     if plantillas.fixed(template_id):
         return go("/informes/estilo/plantillas", "Esta plantilla viene con Sofibot y no se puede cambiar: pulsa «Duplicar» y cambia la copia.")
     value = lambda name: (fields.get(name) or [""])[0]  # noqa: E731
-    logo_wrong, font_wrong = "El logo tiene que ser una imagen PNG o JPG", "La letra tiene que ser un fichero .woff2, .woff, .ttf u .otf"
-
-    def brand_change() -> None:
-        if value("fichero_letra"):
-            marca.save_font(decoded(value("fichero_letra"), font_wrong))
-        elif value("letra") == "propia" and marca.font_file() is None:
-            raise marca.BrandError("Para usar la letra de la empresa, sube su fichero")
-        page = {key: value(key) for key in marca.PAGE} if all(value(key) for key in marca.PAGE) else None
-        marca.save(value("empresa"), value("lugar"), [value(f"color{i}") for i in range(1, 5)], value("letra") or "roboto", page)
-        if value("logo"):
-            if not value("logo").startswith("data:image/"):
-                raise marca.BrandError(logo_wrong)
-            marca.save_logo(decoded(value("logo"), logo_wrong))
-        elif value("quitar_logo"):
-            marca.remove_logo()
-
+    typed = {key: values[0] for key, values in fields.items() if key not in ("logo", "fichero_letra", "csrf")}
+    try:  # the form, then the block at the top of the guide (the same settings: ajustes.py)
+        settings, body = settings_and_body(value, settings_of(template_id), value("guia"), from_block=True)
+        errors, _ = ajustes.check(body, settings)
+        if errors:
+            raise ajustes.SettingsError(" ".join(errors[:3]))
+    except (ajustes.SettingsError, marca.BrandError) as exc:
+        return editor(request, template_id, f"No se ha guardado. {exc}", typed, 400)
+    brand_change = lambda: apply_settings(settings, value("logo"), value("fichero_letra"), bool(value("quitar_logo")))  # noqa: E731
     name = value("plantilla")
     try:
         if value("accion") == "nueva":
             if name.strip() == plantillas.info(template_id)["nombre"]:
                 name = f"{name.strip()} (nueva)"
-            saved = await run_in_threadpool(plantillas.save_as_new, template_id, who.email, name, value("guia"), brand_change)
+            saved = await run_in_threadpool(plantillas.save_as_new, template_id, who.email, name, body, brand_change)
             message = f"Guardada como plantilla nueva, «{name}». La original no ha cambiado."
         else:
-            await run_in_threadpool(plantillas.save, template_id, who.email, name, value("guia"), brand_change)
+            await run_in_threadpool(plantillas.save, template_id, who.email, name, body, brand_change)
             saved = template_id
             message = ("Guardada. Los informes la tendrán la próxima vez que se generen." if plantillas.info(saved)["en_uso"]
                        else "Guardada. No está en uso: pulsa «Usar en los informes» cuando quieras aplicarla.")
-    except (plantillas.TemplateError, marca.BrandError) as exc:
-        typed = {key: values[0] for key, values in fields.items() if key not in ("logo", "fichero_letra", "csrf")}
+    except (plantillas.TemplateError, marca.BrandError, ajustes.SettingsError) as exc:
         return editor(request, template_id, f"No se ha guardado. {exc}", typed, 400)
     except OSError as exc:
         log.warning("Cannot save the style template: %s", exc)
@@ -849,6 +738,116 @@ async def save_template(template_id: str, request: Request):
     if value("accion") == "vista":  # opened in another tab: show the preview of what was just saved
         return RedirectResponse(f"/informes/estilo/{saved}/vista-previa/", 303)
     return go(f"/informes/estilo/{saved}", message)
+
+
+LOGO_WRONG, FONT_WRONG = "El logo tiene que ser una imagen PNG o JPG", "La letra tiene que ser un fichero .woff2, .woff, .ttf u .otf"
+
+
+def settings_and_body(value, base: dict, guide_text: str, from_block: bool) -> tuple[dict, str]:
+    """The settings the editor sent (form fields, value(name) -> str) and, if from_block and the guide starts
+    with the block of settings, what the block says on top; and the guide's free text."""
+    settings = ajustes.from_form(value, base)
+    lines, body = ajustes.split(guide_text)
+    if from_block and lines is not None:
+        settings = ajustes.parse(lines, settings)
+    return settings, body
+
+
+def apply_settings(settings: dict, logo: str, font_file: str, remove_logo: bool) -> None:
+    """Write the settings in marca.folder() (a copy of the template: plantillas.save and draft)."""
+    if font_file:
+        marca.save_font(decoded(font_file, FONT_WRONG))
+    elif settings["letra"] == "propia" and marca.font_file() is None:
+        raise marca.BrandError("Para usar la letra de la empresa, sube su fichero")
+    marca.save(settings["empresa"], settings["logo"], settings["colores"], settings["letra"], settings["pagina"])
+    if logo:
+        if not logo.startswith("data:image/"):
+            raise marca.BrandError(LOGO_WRONG)
+        marca.save_logo(decoded(logo, LOGO_WRONG))
+    elif remove_logo:
+        marca.remove_logo()
+    ajustes.save(ajustes.layout_of(settings))
+
+
+DRAFT_MAX_BYTES = 4_000_000
+
+
+@router.post("/{template_id}/borrador")
+async def draft_preview(template_id: str, request: Request):
+    """The editor's live preview of settings not saved yet. JSON, with the page's CSRF token in a header.
+    Answers the settings as read (with the block for the top of the guide) and what the guide contradicts."""
+    try:
+        manager(request)
+    except HTTPException as exc:
+        return JSONResponse({"error": "Sin permiso para cambiar plantillas."}, exc.status_code)
+    expected = request.session.get("csrf", "")
+    if not expected or not secrets.compare_digest(request.headers.get("x-csrf-token", ""), expected):
+        return JSONResponse({"error": "La página ha caducado: recárgala (lo que no hayas guardado se pierde)."}, 403)
+    if not plantillas.exists(template_id) or plantillas.fixed(template_id):
+        return JSONResponse({"error": "Esa plantilla no existe o no se puede cambiar."}, 404)
+    body_bytes = await request.body()
+    if len(body_bytes) > DRAFT_MAX_BYTES:
+        return JSONResponse({"error": "El logo o la letra pesan demasiado."}, 413)
+    try:
+        data = json.loads(body_bytes)
+        sent = data.get("ajustes") or {}
+        text = lambda item: item if isinstance(item, str) else ""  # noqa: E731
+        fields = {"empresa": text(sent.get("empresa")), "lugar": text(sent.get("logo")), "letra": text(sent.get("letra")),
+                  **{f"color{i + 1}": text(c) for i, c in enumerate((sent.get("colores") or [])[:4])},
+                  **{key: text((sent.get("pagina") or {}).get(key)) for key in marca.PAGE},
+                  "esquema": json.dumps({"indicadores": sent.get("indicadores"), "tarjetas": sent.get("tarjetas") or []})}
+    except (ValueError, AttributeError, TypeError):
+        return JSONResponse({"error": "No son unos ajustes válidos."}, 400)
+    guide_text = text(data.get("guia"))
+
+    def build() -> dict:
+        settings, body = settings_and_body(lambda name: fields.get(name, ""), settings_of(template_id), guide_text,
+                                           from_block=data.get("origen") == "guia")
+        errors, warnings = ajustes.check(body, settings)
+        plantillas.draft(template_id, lambda: apply_settings(settings, text(data.get("logo")), text(data.get("fichero_letra")),
+                                                             data.get("quitar_logo") is True))
+        return {"ajustes": settings, "bloque": ajustes.block(settings), "errores": errors, "avisos": warnings,
+                "vista": f"/informes/estilo/{template_id}/borrador/?v={time.time_ns()}"}
+
+    try:
+        return await run_in_threadpool(build)
+    except (ajustes.SettingsError, marca.BrandError, plantillas.TemplateError) as exc:
+        return JSONResponse({"error": str(exc)})
+    except OSError as exc:
+        log.warning("Cannot build the editor's preview: %s", exc)
+        return JSONResponse({"error": "No se ha podido preparar la vista previa."}, 500)
+
+
+@router.get("/{template_id}/borrador/{name:path}")
+async def draft_file(template_id: str, name: str, request: Request):
+    """The live preview (draft_preview builds it); its page gets the editing script (disenador.inject)."""
+    try:
+        manager(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    if not plantillas.exists(template_id):
+        return refused(request, HTTPException(404, "Esa plantilla no existe."))
+    output = (plantillas.folder(template_id) / "borrador-vista").resolve()
+    path = (output / (name or "index.html")).resolve()
+    if not path.is_relative_to(output) or not path.is_file():
+        return refused(request, HTTPException(404, "No existe."))
+    if path.name == "index.html" and path.parent == output:
+        return HTMLResponse(disenador.inject(path.read_text(encoding="utf-8")), headers={"Cache-Control": "no-store"})
+    return FileResponse(path, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/{template_id}/guia.md")
+def guide_markdown(template_id: str, request: Request):
+    """The guide with its block of settings, to keep or to import in another Sofibot."""
+    try:
+        manager(request)
+    except HTTPException as exc:
+        return refused(request, exc)
+    if not plantillas.exists(template_id):
+        return refused(request, HTTPException(404, "Esa plantilla no existe."))
+    text = ajustes.block(settings_of(template_id)) + "\n" + plantillas.guide(template_id)
+    return Response(text, media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="plantilla-{template_id}.md"'})
 
 
 @router.post("/{template_id}/recuperar")

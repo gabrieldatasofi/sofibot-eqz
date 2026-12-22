@@ -56,7 +56,8 @@ Keep this guide in sync with docs/04-crear-informes.md and the `nuevo-informe` s
   ("Sin datos"), not zero.
 - Give tables and Excel sheets real numbers, dates and Decimals, never formatted strings.
 - Spanish labels (`lang="es"`). Texts, colours, layout and number formats: the company report style at the
-  end of this guide.
+  end of this guide. When it has a «Distribución de la página (ajustes de la plantilla)» section, that is
+  the page plan: one card per item, in that order, with that width and height.
 - Keep the template's `if __name__ == "__main__":` block. The final `print` only names
   the report.
 

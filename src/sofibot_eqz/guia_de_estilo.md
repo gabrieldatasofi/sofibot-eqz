@@ -28,17 +28,13 @@
 
 ## Orden de la página
 
-Pon siempre los bloques en este orden y omite los que no tengan sentido para el informe:
+La distribución (cuántos indicadores y qué gráficas y tablas, de qué tamaño y en qué orden)
+está en los ajustes de la plantilla. Además:
 
 1. **Filtros**, si el informe es interactivo: primero el periodo (de mes a mes) y después
    las dimensiones principales, de la más general a la más concreta (región, tienda…).
-2. **Indicadores (KPI)**: entre 3 y 4. El primero, la medida principal del informe.
-3. **Evolución mensual**: una gráfica de líneas a todo el ancho.
-4. **Comparación por la dimensión principal**: un top 10 en barras horizontales.
-5. **Reparto**, si ayuda a entender el negocio: una segunda gráfica de barras a media
-   anchura, al lado de la anterior.
-6. **Tabla de detalle**, al final, con buscador.
-7. **Nota final** con el periodo, la tabla de origen y cómo se calculan los ratios.
+2. El primer indicador es la medida principal del informe.
+3. **Nota final** con el periodo, la tabla de origen y cómo se calculan los ratios.
 
 ## Indicadores (KPI)
 

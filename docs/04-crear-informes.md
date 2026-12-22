@@ -294,9 +294,54 @@ administradores y quien tenga el permiso de funcionalidad **Gestionar plantillas
   subiendo su fichero (.woff2, .woff, .ttf u .otf, hasta 1,5 MB; va dentro de cada informe,
   así que su licencia tiene que permitirlo; en el Excel se usa Arial). Sofibot los pone solo
   al generar cada informe, en la página y en el Excel.
-- **Guía de estilo**, en Markdown: textos, orden de la página, formato de los números, hojas
-  del Excel… Se escribe en la página o se **importa** un fichero `.md` del ordenador. La IA la
-  recibe con la guía para escribir informes (`report_guide`) y la sigue.
+- **Distribución de la página** (opcional): cuántos indicadores van arriba y qué **tarjetas**
+  lleva la página, en orden: el tipo de cada una (líneas, área, barras y línea, barras, barras
+  de varias series, ranking, donut, treemap, medidor, resumen o tabla), su ancho (un tercio, la
+  mitad, dos tercios o entero), su alto (una o dos filas, solo las gráficas) y **para qué es**
+  («el ranking de tiendas»). Es un plano de huecos, no un informe: la IA pone en cada tarjeta
+  los datos del informe que le pidan. Si para una no hay datos, no la pone, lo dice y ensancha
+  otra de su fila. Sin distribución, la IA sigue lo que diga la guía.
+- **Guía de estilo**, en Markdown: tono, nombres, qué gráfica usar para cada cosa, formato de
+  los números, hojas del Excel… La IA la recibe con la guía para escribir informes
+  (`report_guide`) y la sigue.
+
+**Los ajustes** (empresa, logo, letra, colores, página, indicadores y tarjetas) son lo mismo
+visto de tres maneras, y lo que cambia en una cambia en las otras:
+
+- en el **formulario** del editor (pestañas **Ajustes** y **Tarjetas**);
+- en un **bloque al principio del Markdown**, entre dos líneas `---`:
+
+  ```markdown
+  ---
+  empresa: Nombre de la empresa
+  logo: barra
+  letra: roboto
+  colores: #2C3968, #D16B1B, #279CDB, #5DAEAB
+  fondo: #F4F7FB
+  fondo_tarjetas: #FFFFFF
+  texto: #2C3968
+  indicadores: 4
+  tarjetas:
+    - dos tercios, combinada: la evolución de la medida principal
+    - un tercio, resumen: cifras del último periodo
+    - un tercio, 2 filas, ranking: los 10 primeros
+  ---
+  ## Tono y textos
+  ...
+  ```
+
+  Al **importar** un `.md` con ese bloque, el formulario y la vista previa toman sus ajustes.
+  **Descargar** baja el Markdown con el bloque, para guardarlo o llevarlo a otro Sofibot.
+- con el **ratón**, sobre la **vista previa en vivo**: arrastrar ⠿ mueve una tarjeta, su borde
+  derecho cambia el ancho y el de abajo el alto, × la quita, y un clic en la cabecera, una
+  gráfica, una tarjeta o el fondo abre sus colores.
+
+**Sin contradicciones.** Cada ajuste está en un solo sitio, así que el bloque y el formulario no
+pueden decir cosas distintas. Lo que sí se comprueba es el texto libre de la guía contra los
+ajustes: no se guarda si nombra un color que no está en los ajustes (por ejemplo `#E53935`; hay
+que hablar del color por su orden, «el segundo color») o una letra distinta de la elegida. Si
+habla del tamaño de las tarjetas cuando la distribución ya está en los ajustes, avisa. Los
+avisos salen en la pestaña **Markdown** mientras se escribe, con la línea.
 
 Una plantilla está **en uso**: es la de la empresa, la que se aplica a los informes de quien no
 ha elegido otra. Los informes ya publicados cambian la próxima vez que se generan. Con las
@@ -304,10 +349,13 @@ plantillas se puede:
 
 - **Crear** una nueva, desde la de Datasofi o como copia de otra; **duplicar** y **borrar**
   (menos la que está en uso).
-- **Editar** y **Guardar** (sobrescribe; la versión anterior queda en el **historial** y se
-  puede **recuperar**) o **Guardar como plantilla nueva** (la original no cambia).
-- Ver su **vista previa**: un informe de ejemplo con datos inventados en el estilo de la
-  plantilla (logo, colores y letra; la guía solo la aplica la IA en los informes de verdad).
+- **Editar**: el editor ocupa la pantalla, con los ajustes, las tarjetas, el Markdown y el
+  historial a la izquierda, y a la derecha la **vista previa en vivo**, un informe de ejemplo con
+  datos inventados que se rehace sola con cada cambio, sin guardar. **Guardar** sobrescribe (la
+  versión anterior queda en el **historial** y se puede **recuperar**); **Guardar como nueva**
+  deja la original como estaba. Al salir sin guardar, el navegador avisa.
+- Ver su **vista previa**: el mismo informe de ejemplo, con lo guardado (el texto libre de la
+  guía solo lo aplica la IA en los informes de verdad).
 - **Mezclar dos plantillas**: para cada apartado de la guía (cada título `##`) se elige el de
   A, el de B, los dos o ninguno, y lo mismo con los colores, la letra y el logo. Se crea una
   plantilla nueva, sin poner en uso.
@@ -377,7 +425,8 @@ barra **«Configurar el informe»**:
 
 - **Tarjetas, en su orden** (gráficas, tablas y resúmenes): si se ven, el ancho (un tercio, la
   mitad, dos tercios o el ancho entero), el alto en filas (una o dos) y **↑ ↓** para cambiar su
-  sitio en la página. En las gráficas, además, el tipo (barras o líneas, cuando se puede), un
+  sitio en la página. También sobre la propia página: arrastrar ⠿ mueve una tarjeta y sus bordes
+  cambian el ancho y el alto. En las gráficas, además, el tipo (barras o líneas, cuando se puede), un
   ajuste fino del alto y el ancho de las etiquetas.
 - **Indicadores**: si se ven.
 - **Filtros al abrir**: los valores que elija en los filtros del informe son con los que se

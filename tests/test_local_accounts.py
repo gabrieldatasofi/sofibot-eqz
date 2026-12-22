@@ -588,7 +588,8 @@ def test_an_administrator_manages_style_templates(local_portal):
     new = created.headers["location"].split("/informes/estilo/")[1].split("?")[0]
     assert plantillas.info(new)["nombre"] == "Ejemplo 2027" and plantillas.active_id() == datasofi
     editor = local_portal.get(f"/informes/estilo/{new}").text
-    assert "Guardar como plantilla nueva" in editor and "Todavía no hay versiones anteriores" in editor and 'id="importar-guia"' in editor and "Qué muestra la vista previa" in editor
+    assert "Guardar como nueva" in editor and "Todavía no hay versiones anteriores" in editor and 'id="importar-guia"' in editor and "Vista previa en vivo" in editor
+    assert "\ncolores: #2C3968, #D16B1B, #279CDB, #5DAEAB\n" in editor and "  - entero, tabla: El detalle, con buscador" in editor  # the block
     fields = {"csrf": csrf(editor), "accion": "guardar", "plantilla": "Ejemplo 2027", "empresa": "Ejemplo S.A.",
               "lugar": "cabecera", "letra": "georgia", "guia": "## Textos\n\n<script>alert(1)</script> **azul**",
               "logo": "data:image/png;base64," + base64.b64encode(png()).decode(),
@@ -596,7 +597,8 @@ def test_an_administrator_manages_style_templates(local_portal):
     saved = local_portal.post(f"/informes/estilo/{new}", data=fields, follow_redirects=False)
     assert saved.status_code == 303 and "No está en uso" in unquote(saved.headers["location"])
     editor = local_portal.get(f"/informes/estilo/{new}").text
-    assert "<script>alert(1)</script>" not in editor and "<strong>azul</strong>" in editor and "Recuperar" in editor
+    assert "<script>alert(1)</script>" not in editor and "&lt;script&gt;alert(1)&lt;/script&gt; **azul**" in editor and "Recuperar" in editor
+    assert "letra: georgia\n" in editor and "colores: #112233, #445566, #778899, #AABBCC" in editor
     assert local_portal.get(f"/informes/estilo/{new}/logo").content == png()
     with marca.using(plantillas.folder(new)):
         assert marca.load()["letra"] == "georgia" and marca.load()["colores"][0] == "#112233"
@@ -645,6 +647,56 @@ def test_an_administrator_manages_style_templates(local_portal):
         assert marca.load()["colores"][0] == "#112233" and marca.load()["letra"] == "roboto" and marca.logo() is not None
     local_portal.post(f"/informes/estilo/{copy_id}/borrar", data={"csrf": csrf(plan)})
     assert not plantillas.exists(copy_id)
+
+
+
+def test_the_template_editor_previews_unsaved_settings_and_saves_the_block(local_portal):
+    """The live preview is built from what is on screen, not saved; the block at the top of the guide and the
+    form are the same settings; a guide that contradicts them is not saved."""
+    from urllib.parse import unquote
+
+    from sofibot_eqz import ajustes, marca, plantillas
+
+    local_sign_in(local_portal)
+    page = local_portal.get("/informes/estilo/plantillas").text
+    created = local_portal.post("/informes/estilo/nueva", data={"csrf": csrf(page), "nombre": "Diseño", "desde": ""},
+                                follow_redirects=False)
+    new = created.headers["location"].split("/informes/estilo/")[1].split("?")[0]
+    editor = local_portal.get(f"/informes/estilo/{new}").text
+    token = csrf(editor)
+    with marca.using(plantillas.folder(new)):
+        base = ajustes.current()
+    sent = {**base, "colores": ["#101010", "#202020", "#303030", "#404040"],
+            "tarjetas": [{"tipo": "donut", "ancho": "third", "filas": 1, "para": "Reparto por zona"}]}
+    assert local_portal.post(f"/informes/estilo/{new}/borrador", json={"ajustes": sent, "guia": ""}).status_code == 403  # no token
+    answer = local_portal.post(f"/informes/estilo/{new}/borrador", json={"ajustes": sent, "guia": "Texto", "origen": "form"},
+                               headers={"X-CSRF-Token": token}).json()
+    assert "colores: #101010, #202020, #303030, #404040" in answer["bloque"] and answer["errores"] == []
+    shown = local_portal.get(answer["vista"]).text
+    assert "#101010" in shown and "Reparto por zona" in shown and "sofibotDrag" in shown  # with the editing script
+    with marca.using(plantillas.folder(new)):
+        assert marca.load()["colores"] == marca.DATASOFI and ajustes.load() == ajustes.DATASOFI  # nothing saved
+    # The block wins when the guide was the one edited, and the guide is checked against the settings
+    guide = "---\nletra: verdana\nindicadores: 2\n---\n## Colores\n\nLos negativos en #E53935.\n"
+    answer = local_portal.post(f"/informes/estilo/{new}/borrador", json={"ajustes": sent, "guia": guide, "origen": "guia"},
+                               headers={"X-CSRF-Token": token}).json()
+    assert answer["ajustes"]["letra"] == "verdana" and answer["ajustes"]["indicadores"] == 2 and "#E53935" in answer["errores"][0]
+    wrong = local_portal.post(f"/informes/estilo/{new}/borrador", json={"ajustes": {**sent, "pagina": {**base["pagina"], "texto": "#FFFFFF"}},
+                              "guia": "", "origen": "form"}, headers={"X-CSRF-Token": token}).json()
+    assert "no se leería" in wrong["error"]
+    # Saving: the contradiction stops it; the block is saved in the settings, the guide keeps only its text
+    fields = {"csrf": token, "accion": "guardar", "plantilla": "Diseño", "empresa": "", "lugar": "barra", "letra": "roboto",
+              **{f"color{i}": c for i, c in enumerate(marca.DATASOFI, 1)}, "esquema": json.dumps({"indicadores": 4, "tarjetas": []})}
+    refused = local_portal.post(f"/informes/estilo/{new}", data={**fields, "guia": guide})
+    assert refused.status_code == 400 and "#E53935" in refused.text
+    saved = local_portal.post(f"/informes/estilo/{new}", data={**fields, "guia": guide.replace("#E53935", "el segundo color")},
+                              follow_redirects=False)
+    assert saved.status_code == 303 and "Guardada" in unquote(saved.headers["location"])
+    with marca.using(plantillas.folder(new)):
+        assert marca.load()["letra"] == "verdana" and ajustes.load() == {"indicadores": 2, "tarjetas": []}
+    assert plantillas.guide(new).startswith("## Colores") and "---" not in plantillas.guide(new)
+    download = local_portal.get(f"/informes/estilo/{new}/guia.md")
+    assert download.text.startswith("---\n") and "letra: verdana" in download.text and "## Colores" in download.text
 
 
 def brand_logo(template_id: str) -> bool:

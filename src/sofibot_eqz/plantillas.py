@@ -6,13 +6,15 @@ version in its history. In reports/.plantillas/<id>/: no data and nothing secret
 
     reports/.plantillas/activa.txt          the id of the template in use
     reports/.plantillas/<id>/plantilla.json name, who and when
-    reports/.plantillas/<id>/guia.md, marca.json, logo.*, letra.*
+    reports/.plantillas/<id>/guia.md, marca.json, esquema.json, logo.*, letra.*
+The settings (marca.json and esquema.json) are shown and edited together as a block at the top of the guide
+in the editor (ajustes.py); guia.md keeps only the free text.
     reports/.plantillas/<id>/historial/<when>/   earlier versions (the same files)
     reports/.plantillas/<id>/vista-previa/  a sample report with invented data
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -21,11 +23,11 @@ import secrets
 import shutil
 import threading
 
-from . import config
+from . import ajustes, config
 
 ID = re.compile(r"[a-z0-9]{10}")
 VERSION = re.compile(r"\d{8}T\d{12}")
-FILES = ("plantilla.json", "guia.md", "marca.json")
+FILES = ("plantilla.json", "guia.md", "marca.json", "esquema.json")
 HISTORY_KEEP = 30
 NAME_MAX = 80
 GUIDE_MAX_CHARS = 20_000
@@ -45,6 +47,7 @@ BUILT_IN = {
                    {"nombre": "", "lugar": "barra", "colores": ["#F5B83D", "#4EA8F2", "#43C6AC", "#EF6F6C"], "letra": "roboto",
                     "pagina": "#18213A", "tarjeta": "#222D4A", "texto": "#E8ECF5"}),
 }
+BUILT_IN_LAYOUTS = {DATASOFI: ajustes.DATASOFI, "panelclaro": ajustes.DASHBOARD, "panelnoche": ajustes.DASHBOARD}
 _lock = threading.RLock()
 
 
@@ -213,6 +216,7 @@ def create(name: str, who: str, source: str | None = None) -> str:
         else:
             place.mkdir(parents=True)
             _write(place / "guia.md", datasofi_guide())
+            _write(place / "esquema.json", json.dumps(BUILT_IN_LAYOUTS[DATASOFI], ensure_ascii=False, indent=2))
         _write(place / "plantilla.json", json.dumps({"nombre": name, "creada": _now(), "cambiada": _now(), "por": who},
                                                     ensure_ascii=False, indent=2))
         if active_id() is None:
@@ -258,6 +262,7 @@ def ensure() -> None:
                                                              "por": "Datasofi"}, ensure_ascii=False, indent=2))
             if brand is not None:  # Sofibot's brand of the template, the current one after every update
                 _write(place / "marca.json", json.dumps(brand, ensure_ascii=False, indent=2))
+            _write(place / "esquema.json", json.dumps(BUILT_IN_LAYOUTS[template_id], ensure_ascii=False, indent=2))
         for template in all_templates():
             if template["fija"]:
                 continue
@@ -442,65 +447,112 @@ def merge(first: str, second: str, choices: dict[str, str], name: str, who: str)
 
 # --- Preview ------------------------------------------------------------------------------------
 
-PREVIEW_VERSION = "3"  # change it when the sample report changes: every template's preview is built again
+PREVIEW_VERSION = "4"  # change it when the sample report changes: every template's preview is built again
 
 
 def preview(template_id: str) -> Path:
-    """index.html of a sample report with invented data in this template's brand (built when missing)."""
-    from . import marca
-    from .html import Chart, Report
-
+    """index.html of a sample report with invented data in this template's brand and layout (built when missing)."""
     with _lock:
         place = folder(template_id)
         output = place / "vista-previa"
-        stamp = f"{PREVIEW_VERSION}:" + "".join(p.read_text(encoding="utf-8") for p in [place / "marca.json"] if p.is_file())
+        stamp = f"{PREVIEW_VERSION}:" + "".join(p.read_text(encoding="utf-8") for p in [place / "marca.json", place / "esquema.json"]
+                                                 if p.is_file())
         try:
             current = (output / ".version").read_text(encoding="utf-8") == stamp
         except OSError:
             current = False
         if current and (output / "index.html").is_file():
             return output / "index.html"
-        name = info(template_id)["nombre"]
-        months = [date(2026, month, 1) for month in range(1, 13)]
-        sales = [118, 124, 131, 127, 140, 152, 149, 138, 155, 162, 171, 188]  # invented
+        build_sample(place, output, f"Vista previa · {info(template_id)['nombre']}")
+        (output / ".version").write_text(stamp, encoding="utf-8")
+        return output / "index.html"
+
+
+def draft(template_id: str, brand_change) -> Path:
+    """The editor's live preview: the sample report with settings not saved yet. brand_change() runs inside
+    marca.using(a copy of the template), so the template itself does not change."""
+    with _lock:
+        place = folder(template_id)
+        work = place / ".borrador"
+        shutil.rmtree(work, ignore_errors=True)
+        _copy_state(place, work)
+        from . import marca
+
+        with marca.using(work):
+            brand_change()
+        return build_sample(work, place / "borrador-vista", f"Vista previa · {info(template_id)['nombre']}")
+
+
+def build_sample(place: Path, output: Path, title: str) -> Path:
+    """The sample report in the brand and layout saved in place (a template's folder, or the editor's
+    unsaved copy of it): one card of invented data for each card of the layout (the dashboard if it has none)."""
+    from . import marca
+    from .html import Report
+
+    with marca.using(place):
+        layout = ajustes.load(place)
+        if layout["indicadores"] is None and not layout["tarjetas"]:
+            layout = ajustes.DASHBOARD
+        kpis = 4 if layout["indicadores"] is None else layout["indicadores"]
+        report = Report(title, description="Datos inventados: solo para ver el estilo y la distribución de la plantilla.",
+                        subtitle="01/2026 – 12/2026", lang="es", kpi_columns=min(max(kpis, 1), 4))
+        for label, value, fmt, change, how, better in SAMPLE_KPIS[:kpis]:
+            report.add_kpi(label, value, detail="", format=fmt, change=change, change_format=how, higher_is_better=better)
+        for card in layout["tarjetas"]:
+            _sample_card(report, card)
+        report.add_note("Vista previa con datos inventados. Los informes de verdad siguen además la guía de estilo.")
+        shutil.rmtree(output, ignore_errors=True)
+        report.write(output)
+    return output / "index.html"
+
+
+SAMPLE_KPIS = [("Ventas", 1_844_650, "eur", 0.084, "percent", True), ("Margen", 0.312, "percent", 0.012, "pp", True),
+               ("Devoluciones", 0.031, "percent", 0.004, "pp", False), ("Ticket medio", 38.4, "number", -0.015, "percent", True),
+               ("Clientes", 12_480, "integer", 0.051, "percent", True), ("Pedidos", 48_120, "integer", 0.033, "percent", True),
+               ("Unidades", 96_300, "integer", 0.027, "percent", True), ("Tiendas", 5, "integer", 0, "percent", True)]
+
+
+def _sample_card(report, card: dict) -> None:
+    """One card of invented data, of the card's type and size; titled by its purpose."""
+    from .html import Chart
+
+    months = [f"{month:02d}/2026" for month in range(1, 13)]
+    sales = [118, 124, 131, 127, 140, 152, 149, 138, 155, 162, 171, 188]  # invented
+    title = card["para"] or ajustes.TYPES[card["tipo"]][0]
+    kind, size = card["tipo"], {"width": card["ancho"]}
+    if kind == "linea":
+        chart = Chart.line(title, months, sales)
+    elif kind == "area":
+        chart = Chart.area(title, months, [sum(sales[:i + 1]) for i in range(12)])
+    elif kind == "combinada":
+        chart = Chart.combo(title, months, sales, [sum(sales[:i + 1]) for i in range(12)], bar_name="Ventas", line_name="Acumulado")
+    elif kind == "barras":
+        chart = Chart.bar(title, ["Norte", "Sur", "Este", "Oeste", "Centro"], [727, 431, 399, 287, 215])
+    elif kind == "varias":
+        chart = Chart.bars(title, ["T1", "T2", "T3", "T4"], {"2025": [342, 389, 401, 455], "2026": [373, 419, 442, 521]})
+    elif kind == "ranking":
         products = ["Producto de ejemplo con un nombre bastante largo", "Otro producto de ejemplo", "Producto C",
                     "Producto D de muestra", "Producto E", "Producto F", "Producto G", "Producto H",
                     "Producto I con nombre largo de ejemplo", "Producto J"]
-        values = [96, 88, 75, 61, 54, 47, 40, 33, 28, 21]
+        chart = Chart.bar(title, products[::-1], [96, 88, 75, 61, 54, 47, 40, 33, 28, 21][::-1], orientation="h", show_values=True)
+    elif kind == "donut":
+        chart = Chart.donut(title, ["Norte", "Sur", "Este", "Oeste"], [727, 431, 399, 287])
+    elif kind == "treemap":
+        chart = Chart.treemap(title, ["Norte", "Sur", "Este", "Oeste", "Centro", "Islas", "Online"], [727, 431, 399, 287, 215, 120, 98])
+    elif kind == "medidor":
+        chart = Chart.gauge(title, 0.312, maximum=0.5, target=0.3, format="percent")
+    elif kind == "resumen":
+        report.add_summary(title, [("Ventas", 521_000, "eur"), ("Periodo anterior", 442_000, "eur"),
+                                   ("Crecimiento", 0.179, "change"), ("Tiendas con ventas", 5, "integer")], **size)
+        return
+    else:  # tabla
         stores = [("Tienda Centro", "Norte", 512_400, 0.34), ("Tienda Puerto", "Sur", 431_250, 0.31),
                   ("Tienda Avenida", "Este", 398_900, 0.29), ("Tienda Plaza", "Oeste", 287_300, 0.27),
                   ("Tienda Estación", "Norte", 214_800, 0.33)]
-        with marca.using(place):
-            report = Report(f"Vista previa · {name}", description="Datos inventados: solo para ver el estilo de la plantilla.",
-                            subtitle="01/2026 – 12/2026", lang="es", kpi_columns=4)
-            report.add_kpi("Ventas", 1_844_650, detail="12 meses", format="eur", change=0.084)
-            report.add_kpi("Margen", 0.312, detail="sobre ventas", format="percent", change=0.012, change_format="pp")
-            report.add_kpi("Devoluciones", 0.031, format="percent", change=0.004, change_format="pp", higher_is_better=False)
-            report.add_kpi("Ticket medio", 38.4, format="number", change=-0.015)
-            labels = [f"{m:%m/%Y}" for m in months]
-            report.add_chart(Chart.combo("Ventas y acumulado (miles de €)", labels, sales,
-                                         [sum(sales[:i + 1]) for i in range(12)], bar_name="Ventas", line_name="Acumulado"),
-                             width="two_thirds")
-            report.add_summary("Último trimestre", [("Ventas", 521_000, "eur"), ("Trimestre anterior", 442_000, "eur"),
-                                                    ("Crecimiento", 0.179, "change"), ("Tiendas con ventas", 5, "integer")],
-                               width="third")
-            report.add_chart(Chart.donut("Ventas por zona", ["Norte", "Sur", "Este", "Oeste"], [727, 431, 399, 287]),
-                             width="third")
-            report.add_chart(Chart.bar("Top 10 productos (miles de €)", products[::-1], values[::-1], orientation="h",
-                                       show_values=True), width="third", tall=True)
-            report.add_chart(Chart.gauge("Margen sobre el objetivo", 0.312, maximum=0.5, target=0.3, format="percent"),
-                             width="third")
-            report.add_chart(Chart.donut("Clientes por canal", ["Tienda", "Web", "Teléfono"], [61, 31, 8]), width="third")
-            report.add_chart(Chart.bars("Ventas por trimestre (miles de €)", ["T1", "T2", "T3", "T4"],
-                                        {"2025": [342, 389, 401, 455], "2026": [373, 419, 442, 521]}), width="third")
-            report.add_table("Tiendas", ["Tienda", "Zona", "Ventas", "Margen %"],
-                             [list(row) for row in stores], formats={"Ventas": "eur", "Margen %": "percent"},
-                             filters=["Zona"])
-            report.add_note("Vista previa con datos inventados. Los informes de verdad siguen además la guía de estilo.")
-            shutil.rmtree(output, ignore_errors=True)
-            report.write(output)
-            (output / ".version").write_text(stamp, encoding="utf-8")
-        return output / "index.html"
+        report.add_table(title, ["Tienda", "Zona", "Ventas", "Margen %"], [list(row) for row in stores],
+                         formats={"Ventas": "eur", "Margen %": "percent"}, filters=["Zona"], **size)
+        return
+    report.add_chart(chart, tall=card["filas"] == 2, **size)
 
 
 # --- Who may do what ------------------------------------------------------------------------------

@@ -39,7 +39,7 @@ import shutil
 import sqlite3
 import threading
 
-from . import config, entorno, marca, projects, vista
+from . import ajustes, config, entorno, marca, projects, vista
 from .db import referenced_tables
 
 FILE_NAME = re.compile(r"report\.json|[a-z_][a-z0-9_]*\.py")
@@ -282,12 +282,13 @@ def report_guide(author: str | None = None, roles=()) -> str:
     template_id = plantillas.template_for(author, roles)
     with marca.using(plantillas.folder(template_id)) if template_id else contextlib.nullcontext():
         brand = marca.describe()
+        layout = ajustes.describe(ajustes.load())
     guide = (GUIDE.read_text(encoding="utf-8").rstrip() + "\n\n" + entorno.describe() + "\n## Company report style\n\n"
              "Written by the company's Sofibot template managers. Follow it in every report (texts, layout, "
              "numbers, Excel) unless the user asks otherwise. It never overrides the rules above about data, "
              "tables and security. Things the API cannot do (for example the header design), leave as they are and "
              "tell the user. Do not write a \"plantilla\" key in report.json: Sofibot sets it.\n\n"
-             + brand + "\n\n" + style.strip() + "\n")
+             + brand + "\n\n" + (layout + "\n" if layout else "") + style.strip() + "\n")
     notes = personal_notes(author) if author and plantillas.level(author, roles) >= 3 else ""
     if notes:
         guide += ("\n## The author's adjustments\n\n"

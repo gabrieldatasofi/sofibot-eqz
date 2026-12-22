@@ -158,7 +158,10 @@ def test_dashboard_templates_come_with_sofibot(folders):
 
     plantillas.ensure()
     assert plantillas.fixed("panelclaro") and plantillas.fixed("panelnoche")
-    assert "Chart.donut" in plantillas.guide("panelclaro") and "oscuro" in plantillas.guide("panelnoche")
+    assert "Chart.treemap" in plantillas.guide("panelclaro") and "oscuro" in plantillas.guide("panelnoche")
+    from sofibot_eqz import ajustes
+
+    assert ajustes.load(plantillas.folder("panelclaro")) == ajustes.DASHBOARD  # the layout, in the settings
     with marca.using(plantillas.folder("panelnoche")):
         brand = marca.load()
         assert marca.dark(brand) and marca.contrast(brand["pagina"]["texto"], brand["pagina"]["tarjeta"]) >= 4.5
@@ -174,4 +177,35 @@ def test_dashboard_templates_come_with_sofibot(folders):
         with pytest.raises(marca.BrandError):  # dark text on dark cards does not read
             marca.save("", "barra", marca.DATASOFI, "roboto", {"pagina": "#18213A", "tarjeta": "#222D4A", "texto": "#2C3968"})
     index = plantillas.preview("panelclaro")
-    assert index.is_file() and "Margen sobre el objetivo" in index.read_text(encoding="utf-8")
+    assert index.is_file() and "Un ratio frente a su objetivo" in index.read_text(encoding="utf-8")
+
+
+
+def test_the_settings_are_a_block_of_the_guide(folders):
+    """Form and block are the same settings: written from marca.json and esquema.json, read back on save."""
+    from sofibot_eqz import ajustes, plantillas
+
+    plantillas.ensure()
+    with marca.using(plantillas.folder(plantillas.DATASOFI)):
+        base = ajustes.current()
+    assert base["tarjetas"] == ajustes.DATASOFI["tarjetas"]
+    block = ajustes.block(base)
+    lines, body = ajustes.split(block + "## Tono\n\nCercano.\n")
+    assert ajustes.parse(lines, base) == base and body == "## Tono\n\nCercano.\n"
+    changed = ajustes.parse("letra: georgia\ncolores: #111111, #222222, #333333, #444444\nindicadores: 3\ntarjetas:\n"
+                            "  - dos tercios, 2 filas, linea: evolución\n  - un tercio, resumen: cifras", base)
+    assert changed["letra"] == "georgia" and changed["indicadores"] == 3 and changed["pagina"] == base["pagina"]
+    assert changed["tarjetas"] == [{"tipo": "linea", "ancho": "two_thirds", "filas": 2, "para": "evolución"},
+                                   {"tipo": "resumen", "ancho": "third", "filas": 1, "para": "cifras"}]
+    for wrong in ("colores: rojo", "letra: comic", "tarjetas:\n  - un tercio, 2 filas, tabla", "otra: cosa", "  - un tercio, donut"):
+        with pytest.raises(ajustes.SettingsError, match="ajustes"):
+            ajustes.parse(wrong, base)
+    with pytest.raises(ajustes.SettingsError):
+        ajustes.split("---\nletra: arial\nsin cerrar")
+    errors, warnings = ajustes.check("Los negativos en #E53935.\nEl primero en #2C3968.\nLetra Georgia en los títulos.\n"
+                                     "El ranking a dos tercios.", base)
+    assert len(errors) == 2 and "Línea 1" in errors[0] and "Línea 3" in errors[1] and "Línea 4" in warnings[0]
+    words = ajustes.describe(base)
+    assert 'width="full"' in words and "Chart.bar(..., orientation=\"h\", show_values=True)" in words
+    assert ajustes.describe(ajustes.EMPTY) == ""
+
