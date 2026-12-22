@@ -278,6 +278,10 @@ button.answer[aria-pressed=true]{border-color:var(--blue);background:var(--tint)
 button.link{border:0;background:none;padding:0;color:var(--link);text-decoration:underline;font-size:inherit;font-weight:inherit}button.link:hover{background:none;color:var(--title)}
 .wizard .restart{margin:14px 0 0}
 .style-form textarea{width:100%;min-height:420px;font:14px/1.55 Consolas,"Cascadia Mono",monospace;padding:12px 14px;border:1px solid var(--line2);border-radius:8px;resize:vertical}
+.tuneup-head{margin:12px 0 4px;font-family:ui-monospace,Consolas,monospace;color:var(--muted)}
+.requests{list-style:none;padding:0;margin:8px 0}.requests li{border-top:1px solid var(--line);padding:10px 0}
+.requests li p{margin:2px 0}.levels li{margin:4px 0}
+.tabs .count{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--warm);color:#fff;font-size:12px;text-align:center}
 #mis-notas{min-height:160px}
 .brand-form fieldset{border:0;padding:0;margin:14px 0 0}.brand-form legend{font-weight:500;margin-bottom:6px}
 .brand-form fieldset label{display:flex;align-items:center;gap:8px;margin:4px 0;font-weight:400}

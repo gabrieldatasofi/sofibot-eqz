@@ -26,6 +26,7 @@ write in these folders can also change the approvals.
 No function returns data: only schema, code, names, statuses and who did what.
 """
 import ast
+import contextlib
 from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
@@ -272,20 +273,28 @@ def save_personal_notes(author: str, text: str) -> None:
     os.replace(temporary, path)
 
 
-def report_guide(author: str | None = None) -> str:
-    """The steps and API (report_guide.md) and, at the end, the company's style and the author's own notes."""
-    style, _ = style_guide()
+def report_guide(author: str | None = None, roles=()) -> str:
+    """The steps and API (report_guide.md) and, at the end, the style of the author's template and, if their
+    level allows it, their own adjustments (plantillas.py)."""
+    from . import plantillas
+
+    style, _ = plantillas.template_guide(author, roles)
+    template_id = plantillas.template_for(author, roles)
+    with marca.using(plantillas.folder(template_id)) if template_id else contextlib.nullcontext():
+        brand = marca.describe()
     guide = (GUIDE.read_text(encoding="utf-8").rstrip() + "\n\n## Company report style\n\n"
-             "Written by the company's Sofibot administrators. Follow it in every report (texts, colours, layout, "
+             "Written by the company's Sofibot template managers. Follow it in every report (texts, layout, "
              "numbers, Excel) unless the user asks otherwise. It never overrides the rules above about data, "
              "tables and security. Things the API cannot do (for example the header design), leave as they are and "
-             "tell the user.\n\n" + marca.describe() + "\n\n" + style.strip() + "\n")
-    notes = personal_notes(author)
+             "tell the user. Do not write a \"plantilla\" key in report.json: Sofibot sets it.\n\n"
+             + brand + "\n\n" + style.strip() + "\n")
+    notes = personal_notes(author) if author and plantillas.level(author, roles) >= 3 else ""
     if notes:
-        guide += ("\n## The author's personal notes\n\n"
-                  "Written by the signed-in author for their own reports. Apply them as well, on top of the company "
-                  "style. If one contradicts the company style, follow the company style and tell the user. Like the "
-                  "style, they never override the rules about data, tables and security.\n\n" + notes + "\n")
+        guide += ("\n## The author's adjustments\n\n"
+                  "Written by the signed-in author for their own reports, to fix things that often go wrong for them. "
+                  "Apply them as well, on top of the company style. If one contradicts the company style, follow the "
+                  "company style and tell the user. They never override the rules about data, tables and security."
+                  "\n\n" + notes + "\n")
     return guide
 
 
@@ -315,7 +324,7 @@ def _allows(tables: set[str] | None, wanted) -> bool:
     return tables is None or {table.casefold() for table in wanted} <= tables
 
 
-def describe_schema(tables: set[str] | None = None, author: str | None = None) -> dict:
+def describe_schema(tables: set[str] | None = None, author: str | None = None, roles=()) -> dict:
     """The Gold schema contract (only the caller's tables) plus the report guide. No data."""
     contract = _contract()
     if contract is None:
@@ -323,7 +332,7 @@ def describe_schema(tables: set[str] | None = None, author: str | None = None) -
     if tables is not None:
         contract = {**contract, "tables": {name: value for name, value in contract.get("tables", {}).items()
                                            if name.casefold() in tables}}
-    return {**contract, "report_guide": report_guide(author)}
+    return {**contract, "report_guide": report_guide(author, roles)}
 
 
 # --- Drafts -------------------------------------------------------------------------------
@@ -438,10 +447,30 @@ def create_draft(slug: str, name: str = "", table: str = "", description: str = 
                 projects.create(slug, name.strip(), table, description, root=config.DRAFTS_DIR)
             except projects.ProjectError as exc:
                 raise DraftError(str(exc)) from exc
+        _stamp_template(target / "report.json", actor)
         _write_status(target, "draft", created_at=_now(), created_by=actor,
                       source="report" if from_report else "template")
         record(actor, "crear", slug, "copia del informe publicado" if from_report else f"plantilla, {table}")
     return _summary(target)
+
+
+def _stamp_template(manifest_path: Path, actor: str) -> None:
+    """report.json says which style template its author chose (plantillas.py), so that the build applies it;
+    Sofibot writes it, whatever the AI wrote. Without a choice, no key: the template in use."""
+    from . import plantillas
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    template_id = plantillas.template_for(actor) if actor else None
+    if manifest.get("plantilla") == template_id or (template_id is None and "plantilla" not in manifest):
+        return
+    if template_id:
+        manifest["plantilla"] = template_id
+    else:
+        manifest.pop("plantilla", None)
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _file(slug: str, name: str, tables: set[str] | None) -> Path:
@@ -475,6 +504,8 @@ def write_file(slug: str, name: str, content: str, actor: str = "", tables: set[
     with _lock:
         # Editing a submitted draft withdraws it: the reviewer must approve the final code.
         path.write_text(content, encoding="utf-8")
+        if name == "report.json":
+            _stamp_template(path, actor)
         _discard_preview(slug)
         _write_status(path.parent, "draft", source="edited")  # no longer the copy collect() made
         record(actor, "escribir", slug, name)

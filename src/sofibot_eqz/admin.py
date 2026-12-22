@@ -42,7 +42,8 @@ ROLE_NAME = access.ROLE_NAME
 FUNCTION_ROLES = {ROLE_AUTHOR: "Los escribe con su IA",
                   ROLE_REVIEWER: "Los comprueba y los publica",
                   ROLE_QUERY: "Pregunta a la base de datos",
-                  ROLE_ADMIN: "Usuarios, permisos y conexiones"}
+                  ROLE_ADMIN: "Usuarios, permisos y conexiones",
+                  identity.ROLE_STYLE: "Crea y cambia las plantillas de estilo"}
 
 
 def role_names(roles) -> tuple[str, str]:
@@ -337,7 +338,7 @@ TABS = [  # (group, key, url, label): the administration in three groups, as tab
     ("Acceso", "usuarios", "/admin/usuarios", "Usuarios"),
     ("Acceso", "cuentas", "/admin/cuentas", "Cuentas locales"),
     ("Acceso", "entra", "/admin/entra", "Microsoft Entra ID"),
-    ("Informes", "estilo", "/admin/estilo", "Estilo de los informes"),
+    ("Informes", "estilo", "/informes/estilo/plantillas", "Estilo de los informes"),
     ("", "docs", "/admin/docs", "Documentación"),
 ]
 

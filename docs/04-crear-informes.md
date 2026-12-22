@@ -272,8 +272,10 @@ docker compose run --rm sofibot sofibot build --all             # todos
 
 ### Estilo de la empresa: plantillas
 
-En **Administración → Estilo de los informes** un administrador decide cómo son todos los
-informes de la empresa con **plantillas**. Cada plantilla tiene:
+En **Informes → Estilo** (también en **Administración → Estilo de los informes**) se decide cómo
+son los informes con **plantillas**. Las crean y las cambian los **gestores de plantillas**: los
+administradores y quien tenga el permiso de funcionalidad **Gestionar plantillas**
+(`Sofibot.Plantillas`). Cada plantilla tiene:
 
 - **Logo, colores y letra.** Logo (PNG o JPG, hasta 500 KB), nombre de la empresa, dónde va el
   logo (en la barra de arriba en lugar del de Datasofi, en la cabecera del informe o en los dos
@@ -287,8 +289,9 @@ informes de la empresa con **plantillas**. Cada plantilla tiene:
   del Excel… Se escribe en la página o se **importa** un fichero `.md` del ordenador. La IA la
   recibe con la guía para escribir informes (`report_guide`) y la sigue.
 
-Solo una plantilla está **en uso**: la que se aplica a los informes. Los informes ya
-publicados cambian la próxima vez que se generan. Con las plantillas se puede:
+Una plantilla está **en uso**: es la de la empresa, la que se aplica a los informes de quien no
+ha elegido otra. Los informes ya publicados cambian la próxima vez que se generan. Con las
+plantillas se puede:
 
 - **Crear** una nueva, desde la de Datasofi o como copia de otra; **duplicar** y **borrar**
   (menos la que está en uso).
@@ -303,13 +306,37 @@ publicados cambian la próxima vez que se generan. Con las plantillas se puede:
 La primera vez que se abre la página se crea la «Plantilla de Datasofi», en uso. Se guardan en
 `reports/.plantillas/` (sin datos).
 
-Cada autor puede añadir además **sus propias notas** en **Tu perfil → Mis notas para los
-informes** (por ejemplo, «los nombres de producto son largos: usa barras horizontales»). Se
-suman a la guía de la empresa solo en sus informes y no la cambian: si una nota la contradice,
-manda la guía. Se guardan en `reports/.notas-personales/`, un fichero por persona.
+#### Cuánta libertad tiene cada autor
 
-Ni la guía ni las notas pueden cambiar las reglas sobre los datos (meses completos, ratios
-con totales…), y no deben llevar datos: las lee la IA.
+Cada persona que escribe informes ve en **Informes → Estilo → Mi estilo** la plantilla de sus
+informes. Lo que puede hacer lo decide un administrador en **Quién puede qué**, con un nivel por
+defecto y, si hace falta, uno para cada persona:
+
+| Nivel | Qué puede hacer |
+|---|---|
+| 1. Usa la plantilla de la empresa | Sus informes usan la plantilla en uso. Ve su guía |
+| 2. Elige entre las plantillas permitidas | Elige, entre las que el administrador marca como «se puede elegir», cuál siguen sus informes |
+| 3. Elige plantilla y escribe su puesta a punto | Además escribe su **puesta a punto** y pide cambios a los gestores |
+| 4. Gestiona las plantillas | No es un nivel que se elija: es el permiso **Gestionar plantillas** (o ser administrador) |
+
+El nivel por defecto, si nadie lo cambia, es el 3.
+
+- **Elegir plantilla.** Se aplica a los informes que la persona escriba desde ese momento:
+  Sofibot apunta la plantilla en su `report.json` (`"plantilla"`), así que el informe se genera
+  siempre con ella. Si un administrador deja de permitirla, vuelve a la de la empresa.
+- **Puesta a punto.** Notas para su IA, para cosas pequeñas que le pasan a menudo (por
+  ejemplo, «los nombres de producto son largos: usa barras horizontales»). Van bajo un único
+  apartado suyo, después de la guía de la plantilla, y solo en sus informes; no la cambian: si
+  algo la contradice, manda la plantilla. Se guardan en `reports/.notas-personales/`, un
+  fichero por persona.
+- **Pedir un cambio.** Un mensaje a los gestores de plantillas, que lo ven en **Peticiones**
+  (con el número de peticiones sin resolver en la pestaña), lo marcan como resuelto y le
+  contestan. La persona ve la respuesta en Mi estilo. Se guardan en
+  `reports/.plantillas/peticiones.json`.
+
+Ni la guía, ni la puesta a punto, ni las peticiones pueden cambiar las reglas sobre los datos
+(meses completos, ratios con totales…), y no deben llevar datos: las lee la IA o las leen
+personas que quizá no pueden ver esas tablas.
 
 ### Gráficas con etiquetas largas
 

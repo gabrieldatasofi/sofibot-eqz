@@ -114,7 +114,9 @@ def run(project: Path, target: Path, capture: bool = False) -> Path:
     staging = Path(tempfile.mkdtemp(prefix=f".{slug}-", dir=target.parent))
     try:
         result = subprocess.run([sys.executable, str(project / "generate.py"), "--output", str(staging)],
-                                cwd=project, env={**sql_environment(), DECLARED_TABLES_VARIABLE: ",".join(data["tables"])},
+                                cwd=project, env={**sql_environment(), DECLARED_TABLES_VARIABLE: ",".join(data["tables"]),
+                                                  # the style template its author chose (plantillas.py); none: the one in use
+                                                  "SOFIBOT_PLANTILLA": str(data.get("plantilla") or "")},
                                 timeout=config.BUILD_TIMEOUT, capture_output=capture,
                                 text=capture, errors="replace" if capture else None)
         if result.returncode:

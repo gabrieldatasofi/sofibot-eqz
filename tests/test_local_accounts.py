@@ -578,71 +578,72 @@ def test_an_administrator_manages_style_templates(local_portal):
     from test_marca import png
 
     local_sign_in(local_portal)
-    page = local_portal.get("/admin/estilo").text
-    assert 'href="/admin/estilo" aria-current=page' in page and "Plantilla de Datasofi" in page and "En uso" in page
+    assert local_portal.get("/admin/estilo").headers["location"] == "/informes/estilo/plantillas"  # old links
+    page = local_portal.get("/informes/estilo/plantillas").text
+    assert 'href="/informes/estilo/plantillas" aria-current=page' in page and "Plantilla de Datasofi" in page and "En uso" in page
     datasofi = plantillas.active_id()
-    assert local_portal.post("/admin/estilo/nueva", data={"csrf": "otro", "nombre": "X"}).status_code == 403
-    created = local_portal.post("/admin/estilo/nueva", data={"csrf": csrf(page), "nombre": "Ejemplo 2027", "desde": ""},
+    assert local_portal.post("/informes/estilo/nueva", data={"csrf": "otro", "nombre": "X"}).status_code == 403
+    created = local_portal.post("/informes/estilo/nueva", data={"csrf": csrf(page), "nombre": "Ejemplo 2027", "desde": ""},
                                 follow_redirects=False)
-    new = created.headers["location"].split("/admin/estilo/")[1].split("?")[0]
+    new = created.headers["location"].split("/informes/estilo/")[1].split("?")[0]
     assert plantillas.info(new)["nombre"] == "Ejemplo 2027" and plantillas.active_id() == datasofi
-    editor = local_portal.get(f"/admin/estilo/{new}").text
+    editor = local_portal.get(f"/informes/estilo/{new}").text
     assert "Guardar como plantilla nueva" in editor and "Todavía no hay versiones anteriores" in editor and 'id="importar-guia"' in editor and "Qué muestra la vista previa" in editor
     fields = {"csrf": csrf(editor), "accion": "guardar", "plantilla": "Ejemplo 2027", "empresa": "Ejemplo S.A.",
               "lugar": "cabecera", "letra": "georgia", "guia": "## Textos\n\n<script>alert(1)</script> **azul**",
               "logo": "data:image/png;base64," + base64.b64encode(png()).decode(),
               **{f"color{i}": c for i, c in enumerate(["#112233", "#445566", "#778899", "#AABBCC"], 1)}}
-    saved = local_portal.post(f"/admin/estilo/{new}", data=fields, follow_redirects=False)
+    saved = local_portal.post(f"/informes/estilo/{new}", data=fields, follow_redirects=False)
     assert saved.status_code == 303 and "No está en uso" in unquote(saved.headers["location"])
-    editor = local_portal.get(f"/admin/estilo/{new}").text
+    editor = local_portal.get(f"/informes/estilo/{new}").text
     assert "<script>alert(1)</script>" not in editor and "<strong>azul</strong>" in editor and "Recuperar" in editor
-    assert local_portal.get(f"/admin/estilo/{new}/logo").content == png()
+    assert local_portal.get(f"/informes/estilo/{new}/logo").content == png()
     with marca.using(plantillas.folder(new)):
         assert marca.load()["letra"] == "georgia" and marca.load()["colores"][0] == "#112233"
     assert marca.load()["colores"] == marca.DATASOFI  # the template in use did not change
     # A refused change leaves everything as it was and keeps what was typed
-    wrong = local_portal.post(f"/admin/estilo/{new}", data={**fields, "guia": "Otra guía", "logo": "data:image/svg+xml;base64,PHN2Zz4="})
+    wrong = local_portal.post(f"/informes/estilo/{new}", data={**fields, "guia": "Otra guía", "logo": "data:image/svg+xml;base64,PHN2Zz4="})
     assert wrong.status_code == 400 and "No se ha guardado" in wrong.text and "Otra guía" in wrong.text
     assert "azul" in plantillas.guide(new) and len(plantillas.history(new)) == 1
     # Save as new: the original stays
-    copy = local_portal.post(f"/admin/estilo/{new}", data={**fields, "accion": "nueva", "guia": "## Textos\n\nCopia", "logo": ""},
+    copy = local_portal.post(f"/informes/estilo/{new}", data={**fields, "accion": "nueva", "guia": "## Textos\n\nCopia", "logo": ""},
                              follow_redirects=False)
-    copy_id = copy.headers["location"].split("/admin/estilo/")[1].split("?")[0]
+    copy_id = copy.headers["location"].split("/informes/estilo/")[1].split("?")[0]
     assert copy_id != new and "Copia" in plantillas.guide(copy_id) and "azul" in plantillas.guide(new)
     assert plantillas.info(copy_id)["nombre"] == "Ejemplo 2027 (nueva)" and brand_logo(copy_id)
     # Preview with invented data, in the template's brand
-    shown = local_portal.post(f"/admin/estilo/{new}", data={**fields, "accion": "vista", "logo": "", "color1": "#123456"},
+    shown = local_portal.post(f"/informes/estilo/{new}", data={**fields, "accion": "vista", "logo": "", "color1": "#123456"},
                               follow_redirects=False)
-    assert shown.headers["location"] == f"/admin/estilo/{new}/vista-previa/"
+    assert shown.headers["location"] == f"/informes/estilo/{new}/vista-previa/"
     assert "#123456" in local_portal.get(shown.headers["location"]).text  # saved first, then the preview is rebuilt
-    local_portal.post(f"/admin/estilo/{new}", data={**fields, "logo": ""})
-    preview = local_portal.get(f"/admin/estilo/{new}/vista-previa/")
+    local_portal.post(f"/informes/estilo/{new}", data={**fields, "logo": ""})
+    preview = local_portal.get(f"/informes/estilo/{new}/vista-previa/")
     assert preview.status_code == 200 and "Datos inventados" in preview.text and "#112233" in preview.text
-    assert local_portal.get(f"/admin/estilo/{new}/vista-previa/assets/marca.png").content == png()
-    assert local_portal.get(f"/admin/estilo/{new}/vista-previa/../plantilla.json").status_code == 404
+    assert local_portal.get(f"/informes/estilo/{new}/vista-previa/assets/marca.png").content == png()
+    assert local_portal.get(f"/informes/estilo/{new}/vista-previa/../plantilla.json").status_code == 404
     # History: bring back the first version
     before = len(plantillas.history(new))
     version = plantillas.history(new)[-1]["version"]  # the oldest: as it was created
-    local_portal.post(f"/admin/estilo/{new}/recuperar", data={"csrf": csrf(editor), "version": version})
+    local_portal.post(f"/informes/estilo/{new}/recuperar", data={"csrf": csrf(editor), "version": version})
     assert plantillas.guide(new) == drafts.style_template() and len(plantillas.history(new)) == before + 1
     # Use it, merge, delete
-    local_portal.post(f"/admin/estilo/{new}/usar", data={"csrf": csrf(editor)})
+    local_portal.post(f"/informes/estilo/{new}/usar", data={"csrf": csrf(editor)})
     assert plantillas.active_id() == new and marca.load()["colores"] == marca.DATASOFI  # the version brought back
-    assert "No se ha borrado" in unquote(local_portal.post(f"/admin/estilo/{new}/borrar", data={"csrf": csrf(editor)},
+    assert "No se ha borrado" in unquote(local_portal.post(f"/informes/estilo/{new}/borrar", data={"csrf": csrf(editor)},
                                                            follow_redirects=False).headers["location"])
-    plan = local_portal.get(f"/admin/estilo/mezclar?a={datasofi}&b={copy_id}").text
+    plan = local_portal.get(f"/informes/estilo/mezclar?a={datasofi}&b={copy_id}").text
     assert "Crear la plantilla mezclada" in plan and "Textos" in plan
     sections = plantillas.merge_plan(datasofi, copy_id)
     textos = next(i for i, s in enumerate(sections) if s["titulo"] == "Textos")
-    merged = local_portal.post("/admin/estilo/mezclar", data={"csrf": csrf(plan), "a": datasofi, "b": copy_id, "nombre": "Mezcla",
+    merged = local_portal.post("/informes/estilo/mezclar", data={"csrf": csrf(plan), "a": datasofi, "b": copy_id, "nombre": "Mezcla",
                                                               f"s{textos}": "b", "colores": "b", "letra": "a", "logo": "b"},
                                follow_redirects=False)
-    merged_id = merged.headers["location"].split("/admin/estilo/")[1].split("?")[0]
+    merged_id = merged.headers["location"].split("/informes/estilo/")[1].split("?")[0]
     merged_guide = plantillas.guide(merged_id)
     assert "Copia" in merged_guide and "## Colores" in merged_guide and "Todo en español" not in merged_guide
     with marca.using(plantillas.folder(merged_id)):
         assert marca.load()["colores"][0] == "#112233" and marca.load()["letra"] == "roboto" and marca.logo() is not None
-    local_portal.post(f"/admin/estilo/{copy_id}/borrar", data={"csrf": csrf(plan)})
+    local_portal.post(f"/informes/estilo/{copy_id}/borrar", data={"csrf": csrf(plan)})
     assert not plantillas.exists(copy_id)
 
 
@@ -653,25 +654,91 @@ def brand_logo(template_id: str) -> bool:
         return marca.logo() is not None
 
 
-def test_each_author_adds_personal_notes_to_the_company_style(local_portal):
-    """The company style stays as it is; the notes go after it, only in this author's guide."""
+def test_each_author_has_a_tune_up_on_top_of_the_template(local_portal):
+    """The template stays as it is; the tune-up goes after it, under one heading, only in this author's guide."""
     from urllib.parse import unquote
 
     from sofibot_eqz import drafts
 
     local_sign_in(local_portal)
-    page = local_portal.get("/perfil").text
-    assert 'id="notas"' in page and "plantilla de Datasofi" in page and 'action="/perfil/notas"' in page
-    saved = local_portal.post("/perfil/notas", data={"csrf": csrf(page), "notas": "- Nombres largos: barras horizontales."},
-                              follow_redirects=False)
-    assert saved.status_code == 303 and "Guardadas" in unquote(saved.headers["location"])
-    assert "Nombres largos" in local_portal.get("/perfil").text
+    assert 'href="/informes/estilo"' in local_portal.get("/perfil").text
+    page = local_portal.get("/informes/estilo").text
+    assert 'id="puesta-a-punto"' in page and 'action="/informes/estilo/puesta-a-punto"' in page
+    saved = local_portal.post("/informes/estilo/puesta-a-punto", follow_redirects=False,
+                              data={"csrf": csrf(page), "notas": "## Gráficas\n- Nombres largos: barras horizontales."})
+    assert saved.status_code == 303 and "Guardada" in unquote(saved.headers["location"])
+    assert "Nombres largos" in local_portal.get("/informes/estilo").text
     mine, theirs = drafts.report_guide("sofibot.admin"), drafts.report_guide("otra.persona")
-    assert mine.index("## Company report style") < mine.index("## The author's personal notes") < mine.index("Nombres largos")
-    assert "Nombres largos" not in theirs and "personal notes" not in theirs
-    assert drafts.style_guide() == (drafts.style_template(), "")  # the company style did not change
+    assert mine.index("## Company report style") < mine.index("## The author's adjustments") < mine.index("Nombres largos")
+    assert "### Gráficas" in mine and "\n## Gráficas" not in mine  # one heading of their own
+    assert "Nombres largos" not in theirs and "adjustments" not in theirs
+    assert drafts.style_guide()[0] == drafts.style_template()  # the template did not change
     assert "sofibot.admin" not in str(drafts.notes_file("sofibot.admin"))
-    too_long = local_portal.post("/perfil/notas", data={"csrf": csrf(page), "notas": "x" * (drafts.NOTES_MAX_CHARS + 1)})
-    assert too_long.status_code == 400 and "No se han guardado" in too_long.text
-    local_portal.post("/perfil/notas", data={"csrf": csrf(page), "notas": ""})
+    too_long = local_portal.post("/informes/estilo/puesta-a-punto", data={"csrf": csrf(page), "notas": "x" * (drafts.NOTES_MAX_CHARS + 1)})
+    assert too_long.status_code == 400 and "No se ha guardado" in too_long.text
+    local_portal.post("/informes/estilo/puesta-a-punto", data={"csrf": csrf(page), "notas": ""})
     assert drafts.personal_notes("sofibot.admin") == ""
+
+
+def test_levels_decide_what_each_author_may_do_with_the_style(local_portal):
+    """1 the company's template, 2 choose among the allowed ones, 3 also the tune-up and requests, 4 managers."""
+    from urllib.parse import unquote
+
+    from sofibot_eqz import drafts, plantillas
+
+    add_account("ana.autora", [identity.ROLE_AUTHOR, "Ventas"])
+    add_account("gema.gestora", [identity.ROLE_STYLE])
+    local_sign_in(local_portal)
+    page = local_portal.get("/informes/estilo/plantillas").text
+    company = plantillas.active_id()
+    other = local_portal.post("/informes/estilo/nueva", data={"csrf": csrf(page), "nombre": "Para elegir", "desde": ""},
+                              follow_redirects=False).headers["location"].split("/informes/estilo/")[1].split("?")[0]
+    hidden = plantillas.create("Solo gestores", "test")
+    levels = local_portal.get("/informes/estilo/libertad").text
+    assert "ana.autora" in levels and "4. Gestiona las plantillas" in levels
+    saved = local_portal.post("/informes/estilo/libertad", follow_redirects=False,
+                              data={"csrf": csrf(levels), "por_defecto": "1", "p:ana.autora": "2", "elegible": [other]})
+    assert saved.status_code == 303 and plantillas.choosable(other) and not plantillas.choosable(hidden)
+    assert plantillas.level("ana.autora") == 2 and plantillas.level("otra.persona") == 1 and plantillas.level("gema.gestora") == 4
+    local_portal.get("/auth/logout")
+
+    # Level 2: chooses among the allowed ones, no tune-up; cannot manage or change the levels
+    local_sign_in(local_portal, "ana.autora")
+    mine = local_portal.get("/informes/estilo").text
+    assert "Para elegir" in mine and "Solo gestores" not in mine and 'id="puesta-a-punto"' not in mine
+    assert "/informes/estilo/plantillas" not in mine  # no tabs for the sections they cannot open
+    assert local_portal.get("/informes/estilo/plantillas").status_code == 403
+    assert local_portal.get("/informes/estilo/libertad").status_code == 403
+    assert local_portal.post("/informes/estilo/elegir", data={"csrf": csrf(mine), "plantilla": hidden}).status_code == 303
+    assert plantillas.chosen("ana.autora") is None  # refused: not allowed
+    local_portal.post("/informes/estilo/elegir", data={"csrf": csrf(mine), "plantilla": other})
+    assert plantillas.template_for("ana.autora") == other
+    refused = local_portal.post("/informes/estilo/puesta-a-punto", data={"csrf": csrf(mine), "notas": "- algo"})
+    assert refused.status_code == 403 and drafts.personal_notes("ana.autora") == ""
+    # A draft written now records the template, so the build applies it
+    drafts.create_draft("ventas-ana", "Ventas de Ana", "gold.ventas", actor="ana.autora")
+    manifest = json.loads((drafts.config.DRAFTS_DIR / "ventas-ana" / "report.json").read_text(encoding="utf-8"))
+    assert manifest["plantilla"] == other
+    # When it is no longer allowed, it falls back to the company's
+    plantillas.set_choosable(other, False)
+    assert plantillas.template_for("ana.autora") is None
+    plantillas.set_choosable(other, True)
+
+    # Requests to the managers
+    sent = local_portal.post("/informes/estilo/pedir", follow_redirects=False,
+                             data={"csrf": csrf(mine), "texto": "La cabecera de las tablas largas no se ve."})
+    assert "Enviada" in unquote(sent.headers["location"])
+    assert "Pendiente" in local_portal.get("/informes/estilo").text
+    local_portal.get("/auth/logout")
+
+    local_sign_in(local_portal, "gema.gestora")
+    assert local_portal.get("/informes/estilo/plantillas").status_code == 200
+    assert local_portal.get("/informes/estilo/libertad").status_code == 403  # levels: administrators only
+    inbox = local_portal.get("/informes/estilo/peticiones").text
+    assert "La cabecera de las tablas largas" in inbox and "class=count>1<" in inbox
+    request_id = plantillas.requests()[0]["id"]
+    local_portal.post(f"/informes/estilo/peticiones/{request_id}", data={"csrf": csrf(inbox), "respuesta": "Arreglado."})
+    assert plantillas.open_requests() == 0
+    local_portal.get("/auth/logout")
+    local_sign_in(local_portal, "ana.autora")
+    assert "Arreglado." in local_portal.get("/informes/estilo").text

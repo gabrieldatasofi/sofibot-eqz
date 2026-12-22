@@ -414,7 +414,7 @@ def describe_schema() -> dict:
     """Sofibot informes (the user must have chosen it): Gold tables and views of the user's tables
     (columns, types, descriptions) plus report_guide, the steps and API for writing a report. No data."""
     who = caller()
-    return {**who.connected_as(), **run(drafts.describe_schema, tables(who), who.email)}
+    return {**who.connected_as(), **run(drafts.describe_schema, tables(who), who.email, who.roles)}
 
 
 @server.tool(annotations=READ)

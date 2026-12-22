@@ -311,7 +311,7 @@ def test_profile_shows_the_person_both_kinds_of_permission(portal, monkeypatch):
     assert 'href="/perfil"' in portal.get("/explore").text
     page = portal.get("/perfil").text
     assert "ana@empresa.test" in page and "tu cuenta de Microsoft" in page and "/admin" not in page
-    assert page.count('tag good">Sí<') == 1 and page.count('tag">No<') == 3
+    assert page.count('tag good">Sí<') == 1 and page.count('tag">No<') == 4
     assert '<b>Ventas</b><span class="tables"><span class="tag">ventas</span>' in page and "costes" not in page
     access.save_users({"ana@empresa.test": [identity.ROLE_AUTHOR]})
     assert "No puedes leer ninguna tabla" in portal.get("/perfil").text

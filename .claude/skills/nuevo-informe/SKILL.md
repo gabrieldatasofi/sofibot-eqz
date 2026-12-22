@@ -74,6 +74,8 @@ Edit the template; docs/04-crear-informes.md has the complete examples
   `source=TableSource(TABLE, "gold", [grain columns])`, `add_link("Descargar Excel", "<file>.xlsx")`.
   Spanish labels. Follow the company style: the `guia.md` of the template in use
   (`reports/.plantillas/activa.txt` names its folder), otherwise `src/sofibot_eqz/guia_de_estilo.md`.
+  Through the portal, the guide comes in `report_guide` with the author's own template; do not
+  write a `"plantilla"` key in report.json (Sofibot sets it).
   Logo, colours and font come from the same template and Sofibot applies them by itself: do not
   hard-code other colours.
 - Interactive reports (the default for dashboards): one aggregated `add_dataset` (e.g. month ×

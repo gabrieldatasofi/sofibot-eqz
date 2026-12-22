@@ -46,9 +46,13 @@ _where: ContextVar[Path | None] = ContextVar("marca_where", default=None)
 
 
 def folder() -> Path:
-    """The template being edited or previewed (using()), otherwise the template in use."""
+    """The template being edited or previewed (using()); when a report is built, the one its author chose
+    (SOFIBOT_PLANTILLA, set by projects.run from report.json); otherwise the template in use."""
     where = _where.get()
-    return where if where is not None else plantillas.active_folder()
+    if where is not None:
+        return where
+    chosen = os.environ.get("SOFIBOT_PLANTILLA", "")
+    return plantillas.folder(chosen) if plantillas.exists(chosen) else plantillas.active_folder()
 
 
 @contextmanager

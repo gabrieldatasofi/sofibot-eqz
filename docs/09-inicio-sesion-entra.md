@@ -234,6 +234,7 @@ Perfiles típicos:
 | Escribe informes con su IA | `Sofibot.Autor` + permiso de lectura |
 | Revisa y publica informes | `Sofibot.Revisor` + permiso de lectura |
 | Administra Sofibot | `Sofibot.Admin` (+ permiso de lectura si también ve informes) |
+| Gestiona las plantillas de estilo | `Sofibot.Plantillas` (los administradores también pueden) |
 
 Ficheros de la carpeta `acceso/` (los escribe la administración; se pueden editar a mano):
 
@@ -300,6 +301,7 @@ en **Administración → Usuarios** como los demás (y nunca va en `permisos.jso
 | Revisar informes | `Sofibot.Revisor` | Revisar, previsualizar y publicar esos informes en `/revision` |
 | Consultar datos con IA | `Sofibot.Consultas` | Consultar datos ([11 · Consultas](11-consultas.md)) |
 | Administrar Sofibot | `Sofibot.Admin` | Página `/admin`: estado técnico, usuarios, permisos y documentación |
+| Gestionar plantillas | `Sofibot.Plantillas` | Crear y cambiar las plantillas de estilo de los informes y atender las peticiones de cambio (Informes → Estilo; [04 · Crear informes](04-crear-informes.md#estilo-de-la-empresa-plantillas)) |
 
 Cada persona sigue necesitando sus permisos de lectura: un autor solo ve el esquema de sus
 tablas, un revisor solo los borradores de sus tablas y quien consulta, solo sus tablas.
@@ -435,7 +437,7 @@ las sesiones abiertas de la cuenta y anula todos sus tokens.
 
 Una cuenta local de **acceso total** tiene los cuatro roles de funcionalidad
 (`Sofibot.Autor`, `Sofibot.Revisor`, `Sofibot.Consultas` y `Sofibot.Admin`) y además el rol
-`*`. Pueden serlo tanto las cuentas de solo contraseña como las de TOTP. Son de acceso total:
+`*` (no necesitan `Sofibot.Plantillas`: como administradoras, ya gestionan las plantillas). Pueden serlo tanto las cuentas de solo contraseña como las de TOTP. Son de acceso total:
 
 - la cuenta local creada en el [primer arranque](#primer-arranque-el-administrador-desde-el-navegador);
 - cualquier cuenta creada con `sofibot local-account add` sin `--roles`, como `sofibot.admin`.

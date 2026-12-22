@@ -29,18 +29,22 @@ ROLE_AUTHOR = "Sofibot.Autor"        # functionality 1: read the schema, write r
 ROLE_REVIEWER = "Sofibot.Revisor"    # functionality 1: preview, publish or reject drafts
 ROLE_QUERY = "Sofibot.Consultas"     # functionality 2: query data
 ROLE_ADMIN = "Sofibot.Admin"         # administration page: status, users, permissions, documentation
-FUNCTION_ROLES = (ROLE_AUTHOR, ROLE_REVIEWER, ROLE_QUERY, ROLE_ADMIN)
+ROLE_STYLE = "Sofibot.Plantillas"    # functionality 1: create and change the report style templates (plantillas.py)
+FUNCTION_ROLES = (ROLE_AUTHOR, ROLE_REVIEWER, ROLE_QUERY, ROLE_ADMIN, ROLE_STYLE)
+# "Acceso total" (full_access) means these: a permission added later is not needed for it.
+FULL_ACCESS_ROLES = (ROLE_AUTHOR, ROLE_REVIEWER, ROLE_QUERY, ROLE_ADMIN)
 # How the pages call them: "permisos de funcionalidad", what a person may do in Sofibot. The other
 # roles are "permisos de lectura de tablas": which Gold tables they see (access.py).
 FUNCTION_NAMES = {ROLE_AUTHOR: "Crear informes", ROLE_REVIEWER: "Revisar informes",
-                  ROLE_QUERY: "Consultar datos con IA", ROLE_ADMIN: "Administrar Sofibot"}
+                  ROLE_QUERY: "Consultar datos con IA", ROLE_ADMIN: "Administrar Sofibot",
+                  ROLE_STYLE: "Gestionar plantillas"}
 ALL_TABLES = None                    # tables() for a caller restricted to no table set
 
 
 def full_access(roles) -> bool:
     """Every function role and "*" (every Gold table, whatever the client's tables are): a local
     account such as supersofi, shown as "acceso total" in the administration page and the CLI."""
-    return "*" in roles and all(role in roles for role in FUNCTION_ROLES)
+    return "*" in roles and all(role in roles for role in FULL_ACCESS_ROLES)
 
 
 class IdentityError(Exception):

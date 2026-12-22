@@ -232,7 +232,7 @@ def caller_tables(caller: Identity) -> set[str] | None:
 @code.get("/schema")
 def code_schema(caller: Identity = Depends(code_caller)):
     """Gold schema contract (the caller's tables) and report guide. Never opens the database."""
-    return {**caller.connected_as(), **draft_call(drafts.describe_schema, caller_tables(caller), caller.email)}
+    return {**caller.connected_as(), **draft_call(drafts.describe_schema, caller_tables(caller), caller.email, caller.roles)}
 
 
 @code.get("/reports")
@@ -289,6 +289,7 @@ app.include_router(mcp_informes.router)
 app.include_router(review.router)
 app.include_router(pages.router)
 app.include_router(estilo.router)
+app.include_router(estilo.legacy)
 app.include_router(admin.router)
 ADMIN = "administrador (token)"
 

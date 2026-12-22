@@ -377,3 +377,171 @@ def preview(template_id: str) -> Path:
             shutil.rmtree(output, ignore_errors=True)
             report.write(output)
         return output / "index.html"
+
+
+# --- Who may do what ------------------------------------------------------------------------------
+# Level of each person (the authors who write reports), chosen by an administrator:
+#   1 uses the company's template (the one in use), 2 also chooses among the templates marked "se puede
+#   elegir", 3 also writes their own adjustments (one "##" section of their own) and asks the managers for
+#   changes. 4: the managers (permission "Gestionar plantillas", or administrators) create and change them.
+LEVELS = {1: "Usa la plantilla de la empresa", 2: "Elige entre las plantillas permitidas",
+          3: "Elige plantilla y escribe su puesta a punto"}
+MANAGER = 4
+DEFAULT_LEVEL = 3
+
+
+def _json(name: str, default):
+    try:
+        return json.loads((root() / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _key(email: str) -> str:
+    return (email or "").strip().casefold()
+
+
+def is_manager(roles) -> bool:
+    from .identity import ROLE_ADMIN, ROLE_STYLE
+
+    return ROLE_STYLE in roles or ROLE_ADMIN in roles
+
+
+def levels() -> dict:
+    """{"por_defecto": 1-3, "personas": {email: 1-3}}."""
+    data = _json("libertad.json", {})
+    default = data.get("por_defecto") if data.get("por_defecto") in LEVELS else DEFAULT_LEVEL
+    people = {_key(k): v for k, v in (data.get("personas") or {}).items() if v in LEVELS and k}
+    return {"por_defecto": default, "personas": people}
+
+
+def _roles(email: str, roles):
+    if roles:
+        return roles
+    from . import access
+
+    try:
+        return access.roles_of(email) or tuple(access.load_local_accounts().get(_key(email), {}).get("roles", ()))
+    except Exception:  # a broken users file: the default level
+        return ()
+
+
+def level(email: str, roles=()) -> int:
+    if is_manager(_roles(email, roles)):
+        return MANAGER
+    data = levels()
+    return data["personas"].get(_key(email), data["por_defecto"])
+
+
+def set_levels(default: int, people: dict[str, int]) -> None:
+    """people: only the exceptions (a level different from the default)."""
+    with _lock:
+        if default not in LEVELS or any(v not in LEVELS for v in people.values()):
+            raise TemplateError("Elige un nivel de la lista")
+        people = {_key(k): v for k, v in people.items() if k and v != default}
+        _write(root() / "libertad.json", json.dumps({"por_defecto": default, "personas": people}, ensure_ascii=False, indent=2))
+
+
+def choosable(template_id: str) -> bool:
+    try:
+        data = json.loads((folder(template_id) / "plantilla.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TemplateError):
+        return False
+    return bool(data.get("elegible"))
+
+
+def set_choosable(template_id: str, value: bool) -> None:
+    with _lock:
+        path = folder(template_id) / "plantilla.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["elegible"] = bool(value)
+        _write(path, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def choices_for(email: str, roles=()) -> list[dict]:
+    """The templates this person may choose: managers, all of them; level 2-3, those marked; level 1, none."""
+    person = level(email, roles)
+    if person < 2:
+        return []
+    return [t for t in all_templates() if person == MANAGER or t["en_uso"] or choosable(t["id"])]
+
+
+def chosen(email: str) -> str | None:
+    """The template this person chose and may still use (None: the company's, the one in use)."""
+    entry = _json("eleccion.json", {}).get(_key(email))
+    if not isinstance(entry, dict) or not exists(entry.get("id", "")):
+        return None
+    if entry.get("gestor") or choosable(entry["id"]):
+        return entry["id"]
+    return None
+
+
+def choose(email: str, roles, template_id: str | None) -> None:
+    with _lock:
+        if template_id and template_id not in {t["id"] for t in choices_for(email, roles)}:
+            raise TemplateError("No puedes elegir esa plantilla")
+        data = _json("eleccion.json", {})
+        if template_id:
+            data[_key(email)] = {"id": template_id, "gestor": is_manager(_roles(email, roles))}
+        else:
+            data.pop(_key(email), None)
+        _write(root() / "eleccion.json", json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def template_for(email: str | None, roles=()) -> str | None:
+    """The template of this author's reports: their choice if their level allows it, otherwise None
+    (the company's, the one in use at build time)."""
+    if not email or level(email, roles) < 2:
+        return None
+    return chosen(email)
+
+
+def template_guide(email: str | None, roles=()) -> tuple[str, str]:
+    """(the style guide this author's reports follow, the template's name; "" for Datasofi's default)."""
+    template_id = template_for(email, roles)
+    if template_id is None:
+        return active_guide()
+    return guide(template_id), info(template_id)["nombre"]
+
+
+# --- Requests to the managers ---------------------------------------------------------------------
+
+REQUEST_MAX = 2000
+
+
+def requests(email: str | None = None) -> list[dict]:
+    """Newest first; only this person's when email is given."""
+    items = [r for r in _json("peticiones.json", []) if isinstance(r, dict)]
+    if email is not None:
+        items = [r for r in items if _key(r.get("de", "")) == _key(email)]
+    return sorted(items, key=lambda r: r.get("fecha", ""), reverse=True)
+
+
+def ask(email: str, name: str, text: str) -> None:
+    text = (text or "").replace("\r\n", "\n").strip()
+    if not text:
+        raise TemplateError("Escribe qué te pasa o qué quieres cambiar")
+    if len(text) > REQUEST_MAX:
+        raise TemplateError(f"El mensaje puede tener como mucho {REQUEST_MAX} caracteres")
+    with _lock:
+        items = _json("peticiones.json", [])
+        items.append({"id": secrets.token_hex(5), "fecha": _now(), "de": email, "nombre": name, "texto": text,
+                      "plantilla": template_for(email) or active_id() or "", "estado": "abierta", "respuesta": ""})
+        _write(root() / "peticiones.json", json.dumps(items[-500:], ensure_ascii=False, indent=2))
+
+
+def answer(request_id: str, who: str, text: str) -> None:
+    with _lock:
+        items = _json("peticiones.json", [])
+        for item in items:
+            if item.get("id") == request_id:
+                item.update({"estado": "resuelta", "respuesta": (text or "").strip()[:REQUEST_MAX],
+                             "resuelta_por": who, "resuelta": _now()})
+                break
+        else:
+            raise TemplateError("Esa petición no existe")
+        _write(root() / "peticiones.json", json.dumps(items, ensure_ascii=False, indent=2))
+
+
+def open_requests() -> int:
+    return sum(1 for r in requests() if r.get("estado") == "abierta")
