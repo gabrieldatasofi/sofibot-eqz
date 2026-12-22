@@ -39,7 +39,7 @@ import shutil
 import sqlite3
 import threading
 
-from . import config, marca, projects, vista
+from . import config, entorno, marca, projects, vista
 from .db import referenced_tables
 
 FILE_NAME = re.compile(r"report\.json|[a-z_][a-z0-9_]*\.py")
@@ -282,7 +282,7 @@ def report_guide(author: str | None = None, roles=()) -> str:
     template_id = plantillas.template_for(author, roles)
     with marca.using(plantillas.folder(template_id)) if template_id else contextlib.nullcontext():
         brand = marca.describe()
-    guide = (GUIDE.read_text(encoding="utf-8").rstrip() + "\n\n## Company report style\n\n"
+    guide = (GUIDE.read_text(encoding="utf-8").rstrip() + "\n\n" + entorno.describe() + "\n## Company report style\n\n"
              "Written by the company's Sofibot template managers. Follow it in every report (texts, layout, "
              "numbers, Excel) unless the user asks otherwise. It never overrides the rules above about data, "
              "tables and security. Things the API cannot do (for example the header design), leave as they are and "
@@ -592,7 +592,8 @@ def delete_draft(slug: str, actor: str = "", tables: set[str] | None = None) -> 
 
 
 def check_draft(slug: str, tables: set[str] | None = None) -> dict:
-    """Static check: report.json, Python syntax and the Gold tables named in the code.
+    """Static check: report.json, Python syntax, the imports and sofibot_eqz methods this server has
+    (entorno.py) and the Gold tables named in the code.
 
     Runs no code and opens no database, so it cannot prove that the queries work: the
     reviewer's preview does that.
@@ -621,6 +622,7 @@ def check_draft(slug: str, tables: set[str] | None = None) -> dict:
         except SyntaxError as exc:
             problems.append(f"{name}, line {exc.lineno}: syntax error: {exc.msg}")
             continue
+        problems += entorno.problems(tree, name)  # libraries and API of this server (entorno.py)
         # Table names live in the code's strings (SQL, TABLE = "gold.x"); `gold.query(...)` is Python.
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):

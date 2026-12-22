@@ -73,8 +73,19 @@ Estados: `draft` (en edición) → `submitted` (enviado) → `published` (public
 
 **La comprobación** (`check` y `submit`) revisa, sin ejecutar el código ni abrir la base de
 datos, que `report.json` es válido, que los `.py` no tienen errores de sintaxis y que las
-tablas Gold del código están en `tables`, en `gold_schema.json` y entre las del autor. No
-puede saber si las consultas funcionan: eso se ve en la vista previa.
+tablas Gold del código están en `tables`, en `gold_schema.json` y entre las del autor.
+También revisa los `import` y los métodos de Sofibot: un informe solo puede usar la biblioteca
+estándar de Python (sin red, procesos ni sistema), `sofibot_eqz`, pandas y numpy. Si importa
+otra librería (matplotlib, openpyxl…) o llama a un método que esta versión de Sofibot no tiene
+(`Chart.donut`), la comprobación dice el archivo y la línea, antes de llegar a la vista previa.
+No puede saber si las consultas funcionan: eso se ve en la vista previa.
+
+La guía que recibe la IA (`describe_schema`) incluye la sección «What this Sofibot has
+installed», generada del propio servidor cada vez: la versión de Sofibot y de Python, las
+librerías con su versión y los métodos de `Report`, `Chart`, `Workbook`, `Gold`… con sus
+parámetros. Al actualizar Sofibot la IA lo sabe sola. Para dejar que los informes usen una
+librería nueva, Datasofi la añade a `pyproject.toml` y a `REPORT_LIBRARIES` en
+`src/sofibot_eqz/entorno.py`.
 
 ## Revisar y publicar: `/revision`
 

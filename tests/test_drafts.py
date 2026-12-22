@@ -429,3 +429,32 @@ def test_the_ai_sees_the_reviewers_view_but_never_the_filter_values(contract):
     from sofibot_eqz import config
     vista.save(config.DRAFTS_DIR / "ventas", {"indicadores": {"oculta": True}})
     assert "Indicadores (KPI): ocultos" in drafts.draft_status("ventas")["reviewer_view"]
+
+
+def test_check_draft_knows_what_this_sofibot_has_installed(contract):
+    """A library that is not installed, or a method Sofibot does not have, fails at check time, not in the preview."""
+    from sofibot_eqz import entorno
+
+    drafts.create_draft("ventas", "Ventas", "gold.month_store", actor="laura@eqz.test")
+    code = """import argparse, json
+import matplotlib.pyplot as plt
+import pandas as pd
+import subprocess
+from sofibot_eqz import Chart, Report, Dashboard
+TABLE = "gold.month_store"
+report = Report("Ventas", lang="es")
+report.add_chart(Chart.bar("x", [1], [2]))
+report.add_pie_chart("y")
+Chart.donut("z", [], [])
+"""
+    drafts.write_file("ventas", "generate.py", code, actor="laura@eqz.test")
+    problems = "\n".join(drafts.check_draft("ventas")["problems"])
+    assert "line 2: matplotlib is not available to reports: draw charts with sofibot_eqz.Chart" in problems
+    assert "pandas" not in problems.replace("available: numpy, pandas", "")
+    assert "line 4: a report cannot use subprocess" in problems
+    assert "sofibot_eqz has no 'Dashboard'" in problems
+    assert "line 9: Report has no method 'add_pie_chart'" in problems and "line 10: Chart has no method 'donut'" in problems
+    assert "add_chart" not in problems and "bar" not in problems.replace("Chart has no", "")
+    guide = drafts.report_guide()
+    assert "What this Sofibot has installed" in guide and "`pandas`" in guide and "Report.add_chart(" in guide
+    assert set(entorno.libraries()) == {"pandas", "numpy"}
