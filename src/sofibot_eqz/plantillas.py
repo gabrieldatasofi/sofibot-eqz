@@ -30,6 +30,10 @@ HISTORY_KEEP = 30
 NAME_MAX = 80
 GUIDE_MAX_CHARS = 20_000
 TEMPLATE = Path(__file__).resolve().parent / "guia_de_estilo.md"
+# Datasofi's template: always there, never changed (its guide and brand come with Sofibot, so they are
+# the current ones after an update). It can be duplicated, put in use, and hidden from the company.
+DATASOFI = "datasofi00"
+DATASOFI_NAME = "Plantilla de Datasofi"
 _lock = threading.RLock()
 
 
@@ -87,7 +91,37 @@ def info(template_id: str) -> dict:
     except (OSError, ValueError) as exc:
         raise TemplateError("Esa plantilla no existe") from exc
     return {"id": template_id, "nombre": str(data.get("nombre") or "Sin nombre")[:NAME_MAX],
-            "cambiada": data.get("cambiada", ""), "por": data.get("por", ""), "en_uso": template_id == active_id()}
+            "cambiada": data.get("cambiada", ""), "por": data.get("por", ""), "en_uso": template_id == active_id(),
+            "fija": template_id == DATASOFI, "oculta": bool(data.get("oculta"))}
+
+
+def fixed(template_id: str) -> bool:
+    return template_id == DATASOFI
+
+
+def _refuse_fixed(template_id: str) -> None:
+    if fixed(template_id):
+        raise TemplateError("La plantilla de Datasofi no se puede cambiar: duplícala y cambia la copia")
+
+
+def hidden(template_id: str) -> bool:
+    try:
+        return info(template_id)["oculta"]
+    except TemplateError:
+        return False
+
+
+def set_hidden(template_id: str, value: bool) -> None:
+    """Hide (or show again) Datasofi's template from the people who do not manage templates."""
+    with _lock:
+        if not fixed(template_id):
+            raise TemplateError("Solo se puede ocultar la plantilla de Datasofi")
+        if value and template_id == active_id():
+            raise TemplateError("Es la plantilla en uso: pon otra en uso antes de ocultarla")
+        path = folder(template_id) / "plantilla.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["oculta"] = bool(value)
+        _write(path, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def guide(template_id: str) -> str:
@@ -107,11 +141,11 @@ def active_guide() -> tuple[str, str]:
 
 
 def all_templates() -> list[dict]:
-    """In use first, then by name."""
+    """In use first, then Datasofi's, then by name."""
     if not root().is_dir():
         return []
     found = [info(p.name) for p in root().iterdir() if exists(p.name)]
-    return sorted(found, key=lambda t: (not t["en_uso"], t["nombre"].casefold()))
+    return sorted(found, key=lambda t: (not t["en_uso"], not t["fija"], t["nombre"].casefold()))
 
 
 def _check_name(name: str) -> str:
@@ -157,6 +191,8 @@ def create(name: str, who: str, source: str | None = None) -> str:
             if not exists(source):
                 raise TemplateError("Esa plantilla no existe")
             _copy_state(folder(source), place)
+            if not (place / "guia.md").is_file():  # Datasofi's: its guide comes with Sofibot
+                _write(place / "guia.md", datasofi_guide())
         else:
             place.mkdir(parents=True)
             _write(place / "guia.md", datasofi_guide())
@@ -183,11 +219,23 @@ def ensure() -> None:
     """The first time: Datasofi's template, in use. Untouched copies of an earlier Datasofi guide get the
     current one (the earlier text stays in the history)."""
     with _lock:
-        templates = all_templates()
-        if not templates:
-            create("Plantilla de Datasofi", "Sofibot")
-            return
-        for template in templates:
+        if not exists(DATASOFI):
+            place = root() / DATASOFI
+            place.mkdir(parents=True, exist_ok=True)
+            _write(place / "plantilla.json", json.dumps({"nombre": DATASOFI_NAME, "creada": _now(), "cambiada": _now(),
+                                                         "por": "Datasofi"}, ensure_ascii=False, indent=2))
+            # The editable "Plantilla de Datasofi" earlier versions created is now a copy like any other
+            for template in all_templates():
+                if not template["fija"] and template["nombre"] == DATASOFI_NAME and template["por"] == "Sofibot":
+                    path = folder(template["id"]) / "plantilla.json"
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    data["nombre"] = "Copia de la plantilla de Datasofi"
+                    _write(path, json.dumps(data, ensure_ascii=False, indent=2))
+            if active_id() is None:
+                use(DATASOFI)
+        for template in all_templates():
+            if template["fija"]:
+                continue
             path = folder(template["id"]) / "guia.md"
             try:
                 text = path.read_text(encoding="utf-8")
@@ -201,6 +249,8 @@ def ensure() -> None:
 def use(template_id: str) -> None:
     if not exists(template_id):
         raise TemplateError("Esa plantilla no existe")
+    if hidden(template_id):
+        raise TemplateError("Está oculta: muéstrala antes de ponerla en uso")
     _write(root() / "activa.txt", template_id + "\n")
 
 
@@ -224,6 +274,7 @@ def save(template_id: str, who: str, name: str, guide_text: str, brand_change) -
     with _lock:
         if not exists(template_id):
             raise TemplateError("Esa plantilla no existe")
+        _refuse_fixed(template_id)
         name, guide_text = _check_name(name), _check_guide(guide_text)
         place = folder(template_id)
         work = root() / f".{template_id}.cambio"
@@ -258,6 +309,7 @@ def save_as_new(source: str, who: str, name: str, guide_text: str, brand_change)
 
 def delete(template_id: str) -> None:
     with _lock:
+        _refuse_fixed(template_id)
         if template_id == active_id():
             raise TemplateError("No se puede borrar la plantilla en uso: pon otra en uso antes")
         if not exists(template_id):
@@ -288,6 +340,7 @@ def history(template_id: str) -> list[dict]:
 def restore(template_id: str, version: str, who: str) -> None:
     """Bring back an earlier version; the current one goes to the history, so nothing is lost."""
     with _lock:
+        _refuse_fixed(template_id)
         if not VERSION.fullmatch(version or ""):
             raise TemplateError("Esa versión no existe")
         source = folder(template_id) / "historial" / version
@@ -487,7 +540,7 @@ def choices_for(email: str, roles=()) -> list[dict]:
     person = level(email, roles)
     if person < 2:
         return []
-    return [t for t in all_templates() if person == MANAGER or t["en_uso"] or choosable(t["id"])]
+    return [t for t in all_templates() if person == MANAGER or t["en_uso"] or (choosable(t["id"]) and not t["oculta"])]
 
 
 def chosen(email: str) -> str | None:
@@ -495,7 +548,7 @@ def chosen(email: str) -> str | None:
     entry = _json("eleccion.json", {}).get(_key(email))
     if not isinstance(entry, dict) or not exists(entry.get("id", "")):
         return None
-    if entry.get("gestor") or choosable(entry["id"]):
+    if entry.get("gestor") or (choosable(entry["id"]) and not hidden(entry["id"])):
         return entry["id"]
     return None
 

@@ -117,3 +117,32 @@ def test_untouched_copies_of_an_earlier_datasofi_guide_get_the_current_one(folde
     assert "Una línea nuestra" in plantillas.guide(edited)  # edited by someone: left as it is
     plantillas.ensure()
     assert len(plantillas.history(first)) == 1
+
+
+def test_datasofi_template_cannot_change_and_can_be_hidden(folders):
+    plantillas.ensure()
+    assert plantillas.active_id() == plantillas.DATASOFI and plantillas.info(plantillas.DATASOFI)["fija"]
+    assert plantillas.guide(plantillas.DATASOFI) == plantillas.datasofi_guide()
+    for change in (lambda: plantillas.save(plantillas.DATASOFI, "x", "Otra", "## A", lambda: None),
+                   lambda: plantillas.delete(plantillas.DATASOFI),
+                   lambda: plantillas.set_hidden(plantillas.DATASOFI, True)):  # in use: cannot be hidden
+        with pytest.raises(plantillas.TemplateError):
+            change()
+    copy = plantillas.create("Nuestra", "x", plantillas.DATASOFI)
+    assert plantillas.guide(copy) == plantillas.datasofi_guide() and not plantillas.info(copy)["fija"]
+    plantillas.use(copy)
+    plantillas.set_choosable(plantillas.DATASOFI, True)
+    plantillas.set_hidden(plantillas.DATASOFI, True)
+    assert plantillas.DATASOFI not in {t["id"] for t in plantillas.choices_for("ana@empresa.test", ("Sofibot.Autor",))}
+    assert plantillas.DATASOFI in {t["id"] for t in plantillas.choices_for("gema@empresa.test", ("Sofibot.Plantillas",))}
+    with pytest.raises(plantillas.TemplateError):
+        plantillas.use(plantillas.DATASOFI)  # hidden: show it first
+    plantillas.set_hidden(plantillas.DATASOFI, False)
+    plantillas.use(plantillas.DATASOFI)
+
+
+def test_the_editable_copy_earlier_versions_made_is_renamed(folders):
+    earlier = plantillas.create(plantillas.DATASOFI_NAME, "Sofibot")
+    plantillas.ensure()
+    assert plantillas.info(earlier)["nombre"] == "Copia de la plantilla de Datasofi"
+    assert plantillas.active_id() == earlier  # what was in use stays in use

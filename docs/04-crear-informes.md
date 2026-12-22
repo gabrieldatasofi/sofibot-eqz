@@ -303,8 +303,16 @@ plantillas se puede:
   A, el de B, los dos o ninguno, y lo mismo con los colores, la letra y el logo. Se crea una
   plantilla nueva, sin poner en uso.
 
-La primera vez que se abre la página se crea la «Plantilla de Datasofi», en uso. Se guardan en
-`reports/.plantillas/` (sin datos).
+La **«Plantilla de Datasofi»** viene con Sofibot y es **fija**: no se puede editar ni borrar, y
+su guía y su estilo son siempre los de la versión de Sofibot instalada. Sirve de ejemplo
+completo: para cambiarla, se **duplica** y se cambia la copia. Con **Ocultar a la empresa** deja
+de verla quien no gestiona plantillas (no se puede elegir); para ocultarla hay que poner antes
+otra en uso. **Mostrar a la empresa** la vuelve a enseñar.
+
+La primera vez que se abre la página, la de Datasofi queda en uso. Si una instalación anterior
+había creado una «Plantilla de Datasofi» editable, pasa a llamarse «Copia de la plantilla de
+Datasofi» y sigue como estaba (en uso, si lo estaba). Se guardan en `reports/.plantillas/` (sin
+datos).
 
 #### Cuánta libertad tiene cada autor
 
