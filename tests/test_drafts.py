@@ -329,7 +329,7 @@ def test_the_company_style_goes_to_the_ai_with_the_guide(contract):
     text, custom = drafts.style_guide()
     assert custom and text == "# Estilo de Ejemplo S.A.\n\n- Gráficas en verde `#00AA55`.\n"
     guide = drafts.describe_schema()["report_guide"]
-    assert "Gráficas en verde" in guide and "«Logo y colores»" not in guide.split("## Company report style")[1]
+    assert "Gráficas en verde" in guide and "«Logo, colores y letra»" not in guide.split("## Company report style")[1]
     assert (contract / "reports" / "guia-de-estilo.md").is_file()
     with pytest.raises(drafts.DraftError):
         drafts.save_style("x" * (drafts.STYLE_MAX_CHARS + 1))

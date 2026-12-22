@@ -577,7 +577,7 @@ def test_an_administrator_edits_the_report_style(local_portal):
     local_sign_in(local_portal)
     page = local_portal.get("/admin/estilo").text
     assert 'href="/admin/estilo" aria-current=page' in page and "plantilla de Datasofi" in page
-    assert "Volver a la plantilla" not in page and "«Logo y colores»" in page
+    assert "Volver a la plantilla" not in page and "«Logo, colores y letra»" in page
     assert local_portal.post("/admin/estilo", data={"csrf": "otro", "guia": "# Nada"}).status_code == 403
     saved = local_portal.post("/admin/estilo", data={"csrf": csrf(page), "accion": "guardar",
                                                      "guia": "# Estilo\n\n<script>alert(1)</script> **azul**"},
@@ -640,5 +640,14 @@ def test_an_administrator_uploads_the_logo(local_portal):
     wrong = local_portal.post("/admin/marca", data={"csrf": csrf(page), "lugar": "barra", "logo": "data:image/svg+xml;base64,PHN2Zz4=",
                                                     **{f"color{i}": "#000000" for i in range(1, 5)}}, follow_redirects=False)
     assert "No se ha guardado" in unquote(wrong.headers["location"])
+    font = "data:font/woff2;base64," + base64.b64encode(b"wOF2" + b"\x00" * 50).decode()
+    local_portal.post("/admin/marca", data={"csrf": csrf(page), "lugar": "barra", "letra": "propia", "fichero_letra": font,
+                                            **{f"color{i}": "#000000" for i in range(1, 5)}})
+    assert marca.load()["letra"] == "propia" and "data:font/woff2;base64," in local_portal.get("/admin/estilo").text
+    no_file = local_portal.post("/admin/marca", data={"csrf": csrf(page), "accion": "restaurar"}, follow_redirects=False)
+    assert no_file.status_code == 303 and marca.font_file() is None
+    refused = local_portal.post("/admin/marca", data={"csrf": csrf(page), "lugar": "barra", "letra": "propia",
+                                                      **{f"color{i}": "#000000" for i in range(1, 5)}}, follow_redirects=False)
+    assert "sube su fichero" in unquote(refused.headers["location"])
     local_portal.post("/admin/marca", data={"csrf": csrf(page), "accion": "restaurar"})
     assert not marca.custom()

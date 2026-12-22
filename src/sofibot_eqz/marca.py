@@ -17,6 +17,20 @@ DATASOFI = ["#2C3968", "#D16B1B", "#279CDB", "#5DAEAB"]  # main, second, third, 
 PLACES = {"barra": "En la barra de arriba, en lugar del logo de Datasofi",
           "cabecera": "En la cabecera del informe, a la derecha del título",
           "ambos": "En los dos sitios"}
+# Type: key -> (what the administrator reads, CSS font stack, font name in Excel). Roboto travels with every
+# report; the others are on almost every computer (with fallbacks); "propia" is a font file the company uploads.
+FONTS = {
+    "roboto": ("Roboto (la de Datasofi)", "Roboto,Arial,sans-serif", "Roboto"),
+    "arial": ("Arial", "Arial,Helvetica,sans-serif", "Arial"),
+    "segoe": ("Segoe UI", "'Segoe UI',system-ui,Arial,sans-serif", "Segoe UI"),
+    "calibri": ("Calibri", "Calibri,Carlito,Arial,sans-serif", "Calibri"),
+    "verdana": ("Verdana", "Verdana,Geneva,sans-serif", "Verdana"),
+    "trebuchet": ("Trebuchet MS", "'Trebuchet MS',Arial,sans-serif", "Trebuchet MS"),
+    "georgia": ("Georgia (con serifa)", "Georgia,'Times New Roman',serif", "Georgia"),
+    "propia": ("La de la empresa (subir el fichero)", "SofibotEmpresa,Arial,sans-serif", "Arial"),
+}
+FONT_TYPES = (("woff2", b"wOF2"), ("woff", b"wOFF"), ("ttf", b"\x00\x01\x00\x00"), ("otf", b"OTTO"))
+FONT_MAX_BYTES = 1_500_000
 LOGO_MAX_BYTES = 500_000
 LOGO_TYPES = (("png", b"\x89PNG\r\n\x1a\n"), ("jpg", b"\xff\xd8\xff"))  # no SVG: it can carry scripts
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
@@ -31,7 +45,8 @@ def folder() -> Path:
 
 
 def load() -> dict:
-    """{"nombre", "lugar", "colores": [4 HEX], "logo": Path or None}; Datasofi's when nothing is saved."""
+    """{"nombre", "lugar", "colores": [4 HEX], "letra", "logo": Path or None, "fichero_letra": Path or None};
+    Datasofi's when nothing is saved. A company font without its file is Roboto."""
     try:
         saved = json.loads((folder() / "marca.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -41,7 +56,35 @@ def load() -> dict:
                for c, d in zip(colours + DATASOFI[len(colours):], DATASOFI)]
     place = saved.get("lugar") if saved.get("lugar") in PLACES else "barra"
     name = saved.get("nombre") if isinstance(saved.get("nombre"), str) else ""
-    return {"nombre": name[:80], "lugar": place, "colores": [c.upper() for c in colours], "logo": logo()}
+    font_path = font_file()
+    font = saved.get("letra") if saved.get("letra") in FONTS else "roboto"
+    if font == "propia" and font_path is None:
+        font = "roboto"
+    return {"nombre": name[:80], "lugar": place, "colores": [c.upper() for c in colours], "letra": font,
+            "logo": logo(), "fichero_letra": font_path}
+
+
+def font_file() -> Path | None:
+    for kind, _ in FONT_TYPES:
+        path = folder() / f"letra.{kind}"
+        if path.is_file():
+            return path
+    return None
+
+
+def save_font(data: bytes) -> None:
+    if len(data) > FONT_MAX_BYTES:
+        raise BrandError(f"El fichero de la letra puede pesar como mucho {FONT_MAX_BYTES // 1000} KB")
+    kind = next((kind for kind, start in FONT_TYPES if data.startswith(start)), None)
+    if kind is None:
+        raise BrandError("La letra tiene que ser un fichero .woff2, .woff, .ttf u .otf")
+    remove_font()
+    _write(folder() / f"letra.{kind}", data)
+
+
+def remove_font() -> None:
+    for kind, _ in FONT_TYPES:
+        (folder() / f"letra.{kind}").unlink(missing_ok=True)
 
 
 def logo() -> Path | None:
@@ -68,7 +111,8 @@ def logo_size(path: Path) -> tuple[int, int] | None:
 
 def custom() -> bool:
     brand = load()
-    return brand["logo"] is not None or brand["colores"] != DATASOFI or bool(brand["nombre"])
+    return (brand["logo"] is not None or brand["colores"] != DATASOFI or bool(brand["nombre"])
+            or brand["letra"] != "roboto" or brand["fichero_letra"] is not None)
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -78,12 +122,14 @@ def _write(path: Path, data: bytes) -> None:
     os.replace(temporary, path)
 
 
-def save(name: str, place: str, colours: list[str]) -> None:
+def save(name: str, place: str, colours: list[str], font: str = "roboto") -> None:
     if place not in PLACES:
         raise BrandError("Elige dónde va el logo")
     if len(colours) != 4 or not all(HEX.fullmatch(c or "") for c in colours):
         raise BrandError("Los colores tienen que ser como #2C3968")
-    data = {"nombre": name.strip()[:80], "lugar": place, "colores": [c.upper() for c in colours]}
+    if font not in FONTS:
+        raise BrandError("Elige un tipo de letra de la lista")
+    data = {"nombre": name.strip()[:80], "lugar": place, "colores": [c.upper() for c in colours], "letra": font}
     _write(folder() / "marca.json", json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
@@ -108,6 +154,7 @@ def remove_logo() -> None:
 def reset() -> None:
     """Back to Datasofi's brand."""
     remove_logo()
+    remove_font()
     (folder() / "marca.json").unlink(missing_ok=True)
 
 
@@ -126,6 +173,29 @@ def recolour(text: str, colours: list[str]) -> str:
     return re.sub("#3b4a80", shade(colours[0], 0.12), text, flags=re.IGNORECASE)
 
 
+def restyle(text: str, brand: dict) -> str:
+    """recolour() and the company font instead of Roboto, in a style sheet or chart layout."""
+    text = recolour(text, brand["colores"])
+    stack = FONTS[brand["letra"]][1]
+    if brand["letra"] == "roboto":
+        return text
+    return text.replace("Roboto,Arial,sans-serif", stack).replace("Roboto, Arial, sans-serif", stack)
+
+
+def font_face(brand: dict) -> str:
+    """@font-face for the company's own font, copied next to the report as assets/letra.<ext>."""
+    path = brand["fichero_letra"]
+    if brand["letra"] != "propia" or path is None:
+        return ""
+    kind = {"ttf": "truetype", "otf": "opentype"}.get(path.suffix[1:], path.suffix[1:])
+    return (f"@font-face{{font-family:SofibotEmpresa;src:url('assets/letra{path.suffix}') format('{kind}');"
+            "font-weight:100 900;font-display:swap}")
+
+
+def excel_font(brand: dict | None = None) -> str:
+    return FONTS[(brand or load())["letra"]][2]
+
+
 def describe() -> str:
     """For the AI's guide: what Sofibot already applies by itself."""
     brand = load()
@@ -133,6 +203,7 @@ def describe() -> str:
     colours = ", ".join(f"{n} {c}" for n, c in zip(names, brand["colores"]))
     who = f' of {brand["nombre"]}' if brand["nombre"] else ""
     return (f"Sofibot applies the company brand{who} by itself when the report is built: "
-            f"{'the company logo, ' if brand['logo'] else ''}header and table colours, and chart colours in this order: "
+            f"{'the company logo, ' if brand['logo'] else ''}the font ({FONTS[brand['letra']][0]}), header and table "
+            "colours, and chart colours in this order: "
             f"{colours}. Do not set other colours unless the style below or the user asks; to colour one series, "
             "use these HEX values.")

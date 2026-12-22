@@ -16,7 +16,8 @@ def png(width=120, height=40) -> bytes:
 
 
 def test_without_a_brand_reports_keep_datasofi(folders, tmp_path):
-    assert marca.load() == {"nombre": "", "lugar": "barra", "colores": marca.DATASOFI, "logo": None}
+    assert marca.load() == {"nombre": "", "lugar": "barra", "colores": marca.DATASOFI, "letra": "roboto",
+                            "logo": None, "fichero_letra": None}
     page = Report("Ventas").render()
     assert "datasofi-white.png" in page and "<span class=\"company-logo" not in page and "#2C3968" in page
 
@@ -62,3 +63,31 @@ def test_charts_make_room_for_long_labels_and_can_be_resized(folders):
     assert '"automargin": true' in page and 'data-size="taller"' in page and 'data-size="wider"' in page
     assert "resize:vertical" in page
 
+
+
+def test_the_company_chooses_the_font(folders, tmp_path):
+    marca.save("", "barra", marca.DATASOFI, "georgia")
+    report = Report("Ventas")
+    report.add_chart(Chart.bar("Ventas", ["A"], [1]))
+    page = report.render()
+    assert "Georgia,'Times New Roman',serif" in page and "Roboto,Arial,sans-serif" not in page
+    assert 'name val="Georgia"' in page and marca.excel_font() == "Georgia" and "Georgia" in drafts.report_guide()
+    Workbook("Ventas").add_sheet("Tiendas", ["Tienda"], [("A",)]).write(tmp_path / "v.xlsx")
+
+
+def test_the_company_uploads_its_own_font(folders, tmp_path):
+    marca.save("", "barra", marca.DATASOFI, "propia")
+    assert marca.load()["letra"] == "roboto"  # without its file, Roboto
+    marca.save_font(b"wOF2" + b"\x00" * 100)
+    report = Report("Ventas")
+    page = report.render()
+    assert "@font-face{font-family:SofibotEmpresa;src:url('assets/letra.woff2') format('woff2')" in page
+    report.write(tmp_path / "out")
+    assert (tmp_path / "out" / "assets" / "letra.woff2").is_file() and marca.excel_font() == "Arial"
+    for wrong in (b"<script>", b"wOF2" + b"x" * marca.FONT_MAX_BYTES):
+        with pytest.raises(marca.BrandError):
+            marca.save_font(wrong)
+    with pytest.raises(marca.BrandError):
+        marca.save("", "barra", marca.DATASOFI, "comic-sans")
+    marca.reset()
+    assert marca.font_file() is None and marca.load()["letra"] == "roboto"

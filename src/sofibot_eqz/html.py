@@ -777,7 +777,10 @@ class Report:
         # The company brand (marca.py): its colours instead of Datasofi's, and its logo where it chose.
         brand = marca.load()
         colours = brand["colores"]
-        chart_payload, dynamic = marca.recolour(chart_payload, colours), marca.recolour(dynamic, colours)
+        chart_payload, dynamic = marca.restyle(chart_payload, brand), marca.restyle(dynamic, brand)
+        # The in-page Excel buttons: header fill and font as in the Excel files
+        xlsx_js = XLSX_JS.replace("FF2C3968", "FF" + colours[0][1:]).replace('name val="Roboto"',
+                                                                            f'name val="{escape(marca.excel_font(brand), quote=True)}"')
         company = escape(brand["nombre"] or "Logo", quote=True)
         logo = f"assets/marca.{brand['logo'].suffix[1:]}" if brand["logo"] else ""
         top_logo = (f'<span class="company-logo"><img src="{logo}" alt="{company}"></span>' if logo and brand["lugar"] in ("barra", "ambos")
@@ -788,7 +791,7 @@ class Report:
 <html lang="{self.lang}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(self.title)}</title><script src="plotly.min.js"></script>
-<style>{marca.recolour(REPORT_CSS + DYNAMIC_CSS, colours)}</style></head><body>
+<style>{marca.font_face(brand)}{marca.restyle(REPORT_CSS + DYNAMIC_CSS, brand)}</style></head><body>
 <header class="topbar"><div class="topbar-inner"><a class="brand" href="/dashboard">{top_logo}<span class="brand-divider" aria-hidden="true"></span><span class="brand-product">Sofibot <strong>Reports</strong></span></a>
 <a class="back" href="/dashboard">← {escape(text["back"])}</a></div></header>
 <main>
@@ -798,7 +801,7 @@ class Report:
 <dialog class="table-dialog" id="table-dialog" aria-labelledby="table-dialog-title"><div class="dialog-head"><h2 id="table-dialog-title"></h2><button type="button" class="dialog-close" aria-label="{escape(text["close"], quote=True)}">×</button></div>
 <div class="dialog-tools"><input type="search" placeholder="{escape(text["search"], quote=True)}" aria-label="{escape(text["search"], quote=True)}"><span class="table-count" aria-live="polite"></span></div>
 <div class="table-scroll dialog-scroll"><table><thead></thead><tbody></tbody></table></div></dialog>
-<script>const charts={chart_payload};const labels={labels};{dynamic}{FORMAT_JS}{REPORT_JS}{DYNAMIC_JS}{XLSX_JS}</script>
+<script>const charts={chart_payload};const labels={labels};{dynamic}{FORMAT_JS}{REPORT_JS}{DYNAMIC_JS}{xlsx_js}</script>
 </body></html>"""
 
     def write(self, output_dir: Path, *, plotly_source: Path | None = None) -> Path:
@@ -816,9 +819,11 @@ class Report:
             if source.is_file():
                 (output_dir / target).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, output_dir / target)
-        logo = marca.logo()
+        logo, font = marca.logo(), marca.font_file()
         if logo is not None:
             shutil.copyfile(logo, output_dir / "assets" / f"marca{logo.suffix}")
+        if font is not None and marca.load()["letra"] == "propia":
+            shutil.copyfile(font, output_dir / "assets" / f"letra{font.suffix}")
         return index_path
 
 

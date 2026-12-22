@@ -13,7 +13,8 @@ calculados con totales, sin datos inventados) se aplican siempre, digas lo que d
 
 ## Colores
 
-El logo y los colores se eligen arriba, en «Logo y colores», y Sofibot los pone solo.
+El logo, los colores y la letra se eligen arriba, en «Logo, colores y letra», y Sofibot los
+pone solo.
 Aquí solo cómo usarlos:
 
 - La medida principal (por ejemplo, las ventas) con el primer color; la segunda medida o la

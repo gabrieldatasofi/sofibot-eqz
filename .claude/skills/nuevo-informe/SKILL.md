@@ -73,7 +73,7 @@ Edit the template; docs/04-crear-informes.md has the complete examples
   Decimals, never pre-formatted strings) plus `formats` like Workbook, `filters=[...]` and
   `source=TableSource(TABLE, "gold", [grain columns])`, `add_link("Descargar Excel", "<file>.xlsx")`.
   Spanish labels. Follow the company style: `reports/guia-de-estilo.md` if it exists, otherwise
-  `src/sofibot_eqz/guia_de_estilo.md` (the template). Logo and colours come from
+  `src/sofibot_eqz/guia_de_estilo.md` (the template). Logo, colours and font come from
   `reports/.marca/` and Sofibot applies them by itself: do not hard-code other colours.
 - Interactive reports (the default for dashboards): one aggregated `add_dataset` (e.g. month ×
   store, a limited period, tens of thousands of rows at most), `add_filter` for period

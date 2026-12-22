@@ -154,7 +154,7 @@ Python.
 | `server.py` | Portal: rutas, API de informes y de administración |
 | `ui.py`, `pages.py`, `review.py`, `admin.py` | Pantallas |
 | `visual.py` | Colores de Datasofi y animaciones: una figura de partículas por pantalla (dibujos y gráficos inventados, nunca datos) |
-| `marca.py`, `guia_de_estilo.md` | Logo y colores de la empresa en los informes (`reports/.marca/`) y plantilla de la guía de estilo que edita un administrador (`reports/guia-de-estilo.md`) |
+| `marca.py`, `guia_de_estilo.md` | Logo, colores y letra de la empresa en los informes (`reports/.marca/`) y plantilla de la guía de estilo que edita un administrador (`reports/guia-de-estilo.md`) |
 | `drafts.py`, `report_guide.md` | Funcionalidad 1: borradores, revisión, registro. `collect()` lleva a revisión el código escrito en `reports/` y `approved()` guarda la huella de lo publicado: `projects.build()` no genera otra cosa |
 | `consultas/` | Funcionalidad 2: catálogo, consulta, registro y su servicio |
 | `cli.py` | Comando `sofibot` |

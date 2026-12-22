@@ -275,10 +275,13 @@ docker compose run --rm sofibot sofibot build --all             # todos
 En **Administración → Estilo de los informes** un administrador decide cómo son todos los
 informes de la empresa:
 
-- **Logo y colores.** Logo (PNG o JPG, hasta 500 KB), nombre de la empresa, dónde va el logo
+- **Logo, colores y letra.** Logo (PNG o JPG, hasta 500 KB), nombre de la empresa, dónde va el logo
   (en la barra de arriba en lugar del de Datasofi, en la cabecera del informe o en los dos
   sitios) y cuatro colores: el principal (barra, cabecera y cabeceras de tablas del Excel) y
-  los de las gráficas, en orden. Sofibot los pone solo al generar cada informe, en la página
+  los de las gráficas, en orden. Y el tipo de letra: Roboto (la de Datasofi), una de las
+  habituales (Arial, Segoe UI, Calibri, Verdana, Trebuchet MS, Georgia) o la de la empresa,
+  subiendo su fichero (.woff2, .woff, .ttf u .otf, hasta 1,5 MB; va dentro de cada informe,
+  así que su licencia tiene que permitirlo; en el Excel se usa Arial). Sofibot los pone solo al generar cada informe, en la página
   y en el Excel; los informes ya publicados cambian la próxima vez que se generan. Se guardan
   en `reports/.marca/`.
 - **Guía de estilo**, en Markdown: textos, orden de la página, formato de los números, hojas

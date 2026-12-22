@@ -300,7 +300,7 @@ def report_guide(author: str | None = None) -> str:
     guide = (GUIDE.read_text(encoding="utf-8").rstrip() + "\n\n## Company report style\n\n"
              "Written by the company's Sofibot administrators. Follow it in every report (texts, colours, layout, "
              "numbers, Excel) unless the user asks otherwise. It never overrides the rules above about data, "
-             "tables and security. Things the API cannot do (for example fonts or logos), leave as they are and "
+             "tables and security. Things the API cannot do (for example the header design), leave as they are and "
              "tell the user.\n\n" + marca.describe() + "\n\n" + style.strip() + "\n")
     notes = personal_notes(author)
     if notes:
